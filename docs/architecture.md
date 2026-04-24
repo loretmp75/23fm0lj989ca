@@ -77,5 +77,6 @@ L'obiettivo non e' definire tutto subito, ma costruire una traccia chiara di com
 - Nel caso dell'autenticazione, spesso i sistemi reali delegano parte della complessita' a componenti o provider dedicati; per questo progetto manteniamo una soluzione semplice e spiegabile
 - Per l'endpoint tradotto non basta cachare il testo finale: e' utile cachare anche il motivo dell'esito, per distinguere i casi stabili da quelli dovuti a errori temporanei
 - Un esito di traduzione non applicabile per regola puo' avere un TTL piu' lungo, mentre un fallimento del provider di traduzione dovrebbe avere un TTL piu' corto per favorire nuovi tentativi
+- Gli scenari di rate limiting o throttling, sia interni sia dei provider esterni, vanno trattati come casi `429 Too Many Requests`, non come `409`
 - Esporre al client un metadato sullo stato della traduzione rende il fallback esplicito e evita risposte ambigue
 - Una possibile modellazione della response e' introdurre un campo `translationStatus`, con valori come `translated`, `not_applicable` e `fallback_provider_unavailable`

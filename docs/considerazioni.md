@@ -18,7 +18,7 @@ L'obiettivo e' rendere esplicito il ragionamento dietro le scelte, in modo che s
 - I test e2 ci proviamo ma sono da considerare nice to have, in quanto onerosi da mettere su
 - Anche se non esplicitato nel brief, vogliamo che le API siano protette
 - La creazione utenti e' fuori scope; useremo invece seed nel repository con alcuni utenti di test
-- Dobbiamo documentare chiaramente i possibili codici di errore delle nostre API, inclusi almeno 404, 409 e 5xx
+- Dobbiamo documentare chiaramente i possibili codici di errore delle nostre API, inclusi almeno 404, 429 e 5xx
 - Metteremo una cache davanti alle chiamate verso i servizi di terze parti per evitare richieste ripetute non necessarie
 - La cache avra' un TTL di default di 24 ore, configurabile, e dovra' poter essere invalidata
 
@@ -32,7 +32,7 @@ L'obiettivo e' rendere esplicito il ragionamento dietro le scelte, in modo che s
 - Tutte le soglie devono essere configurabili
 - In prospettiva, il rate limit per utente puo' evolvere in tier diversi legati a profili o accordi commerciali
 - Va definita una strategia di gestione e mapping degli errori provenienti dai servizi esterni, in particolare per 4xx e 5xx
-- Va chiarito quando la nostra API deve propagare, trasformare o assorbire errori come 404 e 409
+- Va chiarito quando la nostra API deve propagare, trasformare o assorbire errori come 404 e 429
 
 ## Fuori scope dichiarato
 
