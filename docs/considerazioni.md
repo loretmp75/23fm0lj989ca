@@ -47,7 +47,13 @@ L'obiettivo e' rendere esplicito il ragionamento dietro le scelte, in modo che s
 - Un limite anche sulle chiamate outbound verso terze parti aumenta la robustezza del sistema, ma puo' introdurre code, fallback o risposte degradate da spiegare bene
 - Un limite rolling per minuto e' piu' semplice da implementare e spiegare; un vincolo piu' stretto come 1 richiesta al secondo protegge meglio dai burst ma aumenta la complessita'
 - La gestione degli errori esterni va resa esplicita per evitare che il comportamento della nostra API sembri casuale o troppo dipendente dai provider
+- La configurazione del rate limit puo' essere progettata fin da subito in modo estendibile, cosi' da supportare in futuro tier diversi per utenti o clienti senza introdurre ora un sistema commerciale completo
 
 ## Dubbi aperti
 
 - In attesa delle prime note.
+
+## Evoluzioni future possibili
+
+- Differenziare limiti e quote per tier di servizio, piano o accordo commerciale
+- Associare a profili diversi non solo soglie di traffico, ma anche SLA, priorita' o funzionalita' abilitate
