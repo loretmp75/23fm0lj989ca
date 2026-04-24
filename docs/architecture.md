@@ -23,11 +23,13 @@ L'obiettivo non e' definire tutto subito, ma costruire una traccia chiara di com
 
 ### Idee iniziali
 
-- Da discutere.
+- Usare `NestJS` per strutturare le API, la validazione, la documentazione e i componenti applicativi
+- Usare `Prisma` come strumento di accesso al dato per questa challenge
 
 ### Decisioni confermate
 
-- Nessuna per ora.
+- `NestJS` sara' il framework applicativo principale
+- `Prisma` sara' la soluzione di accesso al dato per questa challenge
 
 ### Dubbi aperti
 
@@ -50,6 +52,11 @@ L'obiettivo non e' definire tutto subito, ma costruire una traccia chiara di com
 - Il `Dockerfile` copre il packaging e il runtime dell'applicazione
 - Il `docker-compose.yml` copre l'avvio locale dell'intero sistema, inclusi i servizi di supporto
 - In produzione database, cache e altri componenti infrastrutturali sarebbero verosimilmente gia' disponibili o gestiti separatamente; nel challenge locale vanno invece resi disponibili per permettere una demo end-to-end
+- `Postgres` sara' il database del progetto
+- `Redis` verra' usato come supporto per cache e rate limiting
+- L'autenticazione usera' JWT stateless; non implementeremo per ora un meccanismo completo di revoca dei token
+- Se in futuro servisse la revoca, una possibile evoluzione e' mantenere in `Redis` una blacklist dei token revocati con TTL almeno pari alla loro scadenza naturale
+- Un'ulteriore evoluzione possibile, piu' robusta ma fuori scope per questa challenge, sarebbe persistere la blacklist anche su database per poter ricostruire lo stato in caso di perdita di `Redis`
 
 ### Dubbi aperti
 
@@ -60,3 +67,7 @@ L'obiettivo non e' definire tutto subito, ma costruire una traccia chiara di com
 - Il brief chiede esplicitamente un `Dockerfile`; aggiungere anche `docker-compose` non sostituisce il requisito, ma migliora l'eseguibilita' locale
 - Distinguere tra packaging dell'applicazione e orchestrazione dell'ambiente aiuta a spiegare la differenza tra contesto locale e contesto produttivo
 - In locale il costo di simulare servizi esterni gia' presenti in produzione e' giustificato dalla necessita' di rendere il progetto eseguibile e valutabile end-to-end
+- `NestJS` accelera il challenge perche' offre una struttura chiara e funzionalita' utili gia' pronte, come validazione, guard e documentazione
+- `Prisma` introduce un overhead rispetto a un accesso manuale al dato, ma in questo contesto migliora leggibilita', schema management e velocita' di sviluppo
+- In alcuni percorsi molto sensibili alle performance un accesso manuale al dato potrebbe essere preferibile rispetto a un ORM, ma non e' il focus di questo challenge
+- Nel caso dell'autenticazione, spesso i sistemi reali delegano parte della complessita' a componenti o provider dedicati; per questo progetto manteniamo una soluzione semplice e spiegabile
