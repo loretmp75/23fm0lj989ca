@@ -1,6 +1,6 @@
 # Project Working Agreement
 
-This repository is for a job interview coding challenge based on the brief in [docs/software-engineering-challenge.md](docs/software-engineering-challenge.md).
+This repository is for a job interview coding challenge based on the brief in [docs/source_docs/software-engineering-challenge.md](docs/source_docs/software-engineering-challenge.md).
 
 ## Non-negotiable collaboration rules
 
