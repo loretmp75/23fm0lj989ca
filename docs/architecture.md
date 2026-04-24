@@ -30,10 +30,14 @@ L'obiettivo non e' definire tutto subito, ma costruire una traccia chiara di com
 
 - `NestJS` sara' il framework applicativo principale
 - `Prisma` sara' la soluzione di accesso al dato per questa challenge
+- Per l'endpoint di traduzione useremo una `strategy` per selezionare il tipo di traduzione da applicare in base alle regole di business
+- Il comportamento di fallback restera' la descrizione standard quando la traduzione non e' disponibile o fallisce
+- I risultati dell'endpoint tradotto saranno messi in cache, ma distinguendo tra esiti funzionali diversi
 
 ### Dubbi aperti
 
-- In attesa delle prime note.
+- Va definito il shape esatto del metadato da restituire al client quando la traduzione non viene applicata o fallisce
+- Va definito come modellare in cache gli esiti della traduzione, distinguendo almeno tra traduzione applicata, traduzione non applicabile per regola e traduzione fallita per problemi del provider
 
 ## Architettura infrastrutturale
 
@@ -71,3 +75,7 @@ L'obiettivo non e' definire tutto subito, ma costruire una traccia chiara di com
 - `Prisma` introduce un overhead rispetto a un accesso manuale al dato, ma in questo contesto migliora leggibilita', schema management e velocita' di sviluppo
 - In alcuni percorsi molto sensibili alle performance un accesso manuale al dato potrebbe essere preferibile rispetto a un ORM, ma non e' il focus di questo challenge
 - Nel caso dell'autenticazione, spesso i sistemi reali delegano parte della complessita' a componenti o provider dedicati; per questo progetto manteniamo una soluzione semplice e spiegabile
+- Per l'endpoint tradotto non basta cachare il testo finale: e' utile cachare anche il motivo dell'esito, per distinguere i casi stabili da quelli dovuti a errori temporanei
+- Un esito di traduzione non applicabile per regola puo' avere un TTL piu' lungo, mentre un fallimento del provider di traduzione dovrebbe avere un TTL piu' corto per favorire nuovi tentativi
+- Esporre al client un metadato sullo stato della traduzione rende il fallback esplicito e evita risposte ambigue
+- Una possibile modellazione della response e' introdurre un campo `translationStatus`, con valori come `translated`, `not_applicable` e `fallback_provider_unavailable`
