@@ -94,8 +94,16 @@ type TranslationContext = {
 - Non useremo `docker-compose.yml`, per mantenere il progetto coerente con un POC senza servizi infrastrutturali locali obbligatori
 - Non useremo `Postgres`, perche' la soluzione finale non prevedera' autenticazione utenti ne' persistenza applicativa dedicata
 
+### Logging e osservabilita'
+
+- Introdurremo un logging applicativo con livelli coerenti e usati in modo esplicito, evitando messaggi casuali o non classificati
+- I log saranno strutturati in formato `JSON`, per rendere piu' semplice leggerli, filtrarli e analizzarli
+- Nel POC i log potranno essere emessi in console
+- La scelta della libreria terra' conto della possibilita' di integrare in futuro un sistema di logging esterno senza dover riscrivere il codice applicativo
+
 ## Tradeoff dichiarati
 
 - Una cache in memoria e' sufficiente per il perimetro del challenge, ma in produzione una cache distribuita come `Redis` sarebbe piu' adatta in presenza di piu' istanze applicative
 - Anche i limiti outbound gestiti in memoria sono adeguati per un POC, ma in produzione sarebbe preferibile persisterli o centralizzarli per evitare incoerenze tra istanze e ridurre il rischio di `429` o ban dai provider esterni
 - In produzione avrebbe senso introdurre limiti anche sulla nostra API, inclusi scenari non autenticati, per mantenere il servizio fruibile da un pubblico piu' ampio ed evitare che pochi client ne consumino in modo sproporzionato la capacita'
+- Nel POC il logging in console e' sufficiente, ma in produzione sarebbe preferibile inviare gli eventi a un sistema esterno dedicato, mantenendo comunque un formato strutturato
