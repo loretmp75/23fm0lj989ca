@@ -2,6 +2,8 @@
 
 Questo documento raccoglie le decisioni implementative effettivamente adottate nel progetto.
 
+Per questa challenge abbiamo scelto consapevolmente di semplificare molto l'architettura, trattando la soluzione come un proof of concept mirato a soddisfare bene il brief con un perimetro contenuto. Le idee aggiuntive emerse durante la progettazione non vengono considerate parte obbligatoria dell'implementazione finale, ma restano documentate come ipotesi di miglioramento, estensione o evoluzione verso un contesto piu' vicino alla produzione.
+
 L'obiettivo e' distinguere in modo netto tra:
 
 - ipotesi o alternative valutate durante la progettazione
