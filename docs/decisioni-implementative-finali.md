@@ -23,24 +23,79 @@ L'obiettivo e' distinguere in modo netto tra:
 
 ### API
 
-- Da definire
+- L'API esporra' i due endpoint richiesti dal brief: uno per le informazioni base del Pokemon e uno per la descrizione tradotta
+- L'endpoint tradotto provera' sempre ad applicare una traduzione: `Yoda` per Pokemon con habitat `cave` o `isLegendary = true`, `Shakespeare` in tutti gli altri casi
+- L'endpoint tradotto potra' esporre un metadato `translationStatus` con soli due valori: `translated` e `temporarily_unavailable`
+- Il coordinamento del flusso applicativo restera' concentrato in un `PokemonQueryService` con ruolo di facade, per evitare che controller, servizi di traduzione e componenti di cache condividano in modo confuso la stessa responsabilita'
+- La scelta del tipo di traduzione restera' incapsulata in un `TranslationService`
+- L'accesso e l'aggiornamento della cache resteranno incapsulati in un `PokemonCacheService`
 
 ### Integrazione con servizi esterni
 
-- Da definire
+- `PokéAPI` restera' la fonte dei dati Pokemon richiesti dal brief
+- `FunTranslations` restera' il provider di traduzione per l'endpoint tradotto
+- Davanti alle chiamate verso provider esterni useremo una cache in memoria
+- A livello concettuale, la cache conservera' i dati di dominio che ci interessano, indicizzati per nome Pokemon, invece dei payload completi restituiti dai provider
+- Una possibile rappresentazione semplificata e' la seguente:
+
+```ts
+pokemons = {};
+pokemons["mewtwo"] = {
+  name: "mewtwo",
+  description: {
+    status: "translated" | "temporarily_unavailable",
+    text: "..."
+  },
+  habitat: "rare",
+  isLegendary: true
+}
+```
+
+- Nel caso dell'endpoint tradotto, lo stato della descrizione indichera' se la traduzione e' stata ottenuta oppure se la descrizione standard e' stata restituita per indisponibilita' temporanea della traduzione
+- La cache verra' adottata sia per ridurre la latenza sia per rispettare meglio le policy dei provider, in particolare la Fair Use Policy di `PokéAPI`
+- La soluzione finale non usera' `Redis`; la cache restera' locale al processo applicativo
+- `TranslationService` usera' una strategia interna per selezionare il traduttore da applicare in base al contesto del Pokemon
+- Per non legare troppo l'interfaccia alle sole regole attuali, il `TranslationService` ricevera' un input di contesto applicativo modellato come `TranslationContext`, che includa almeno descrizione, habitat e `isLegendary`, lasciando spazio a future estensioni senza cambiare il contratto del servizio
+- Una possibile rappresentazione del contesto e' la seguente:
+
+```ts
+type TranslationContext = {
+  description: string;
+  habitat: string | null;
+  isLegendary: boolean;
+};
+```
+- Per limitare l'impatto sul provider di traduzione introdurremo un controllo outbound in memoria che impedisca di superare il limite documentato di `5` richieste al minuto verso `FunTranslations`
+- Non introdurremo nel POC un rate limit generale sulla nostra API
+- Se i dati richiesti non fossero in cache e non potessero essere richiesti a `PokéAPI`, la nostra API rispondera' con `429`
 
 ### Error handling e fallback
 
-- Da definire
+- Se i dati Pokemon richiesti sono gia' in cache, la risposta verra' servita dalla cache senza chiamare il provider
+- Se la traduzione richiesta e' gia' in cache, la risposta verra' servita dalla cache
+- Se la traduzione serve, non e' in cache e il budget outbound verso `FunTranslations` lo consente, chiameremo il provider, salveremo il risultato in cache e risponderemo con `translationStatus = translated`
+- Se la traduzione serve ma non puo' essere richiesta per limiti o indisponibilita' temporanea del provider, useremo la descrizione standard e risponderemo con `translationStatus = temporarily_unavailable`
+- Se i dati Pokemon non sono in cache e non possono essere richiesti a `PokéAPI`, non essendoci un fallback equivalente, la risposta corretta sara' un errore `429 Too Many Requests`
 
 ### Testing
 
-- Da definire
+- Copriremo almeno i casi in cui i provider esterni rispondono con `429 Too Many Requests`
+- Verificheremo che un `429` da `FunTranslations` produca fallback alla descrizione standard con `translationStatus = temporarily_unavailable`
+- Verificheremo che un `429` da `PokéAPI`, in assenza di dato disponibile in cache, produca a sua volta una risposta `429` dalla nostra API, perche' in quel caso non esiste un fallback informativo equivalente
+- Verificheremo il flusso della descrizione tradotta rispetto allo stato in cache: se la descrizione e' gia' `translated` non verra' richiesta una nuova traduzione; se e' `temporarily_unavailable` e non c'e' budget disponibile verso `FunTranslations`, verra' restituito il testo standard gia' presente; se invece il budget e' disponibile, la traduzione verra' richiesta, la cache aggiornata e la nuova descrizione restituita
+- Verificheremo che il `PokemonQueryService`, in quanto facade del caso d'uso, sia l'unico punto a orchestrare lettura cache, chiamate ai provider e aggiornamento dello stato finale della descrizione, evitando duplicazioni di responsabilita' in piu' componenti
+- Verificheremo che il `TranslationService` selezioni correttamente la strategia di traduzione a partire dal contesto ricevuto
+- Verificheremo che il `PokemonCacheService` resti il solo punto di accesso tecnico alla cache applicativa
 
 ### Esecuzione locale e packaging
 
-- Da definire
+- La soluzione finale prevedera' un solo `Dockerfile`
+- Il `Dockerfile` sara' basato su `Node 24`
+- Non useremo `docker-compose.yml`, per mantenere il progetto coerente con un POC senza servizi infrastrutturali locali obbligatori
+- Non useremo `Postgres`, perche' la soluzione finale non prevedera' autenticazione utenti ne' persistenza applicativa dedicata
 
 ## Tradeoff dichiarati
 
-- Da definire
+- Una cache in memoria e' sufficiente per il perimetro del challenge, ma in produzione una cache distribuita come `Redis` sarebbe piu' adatta in presenza di piu' istanze applicative
+- Anche i limiti outbound gestiti in memoria sono adeguati per un POC, ma in produzione sarebbe preferibile persisterli o centralizzarli per evitare incoerenze tra istanze e ridurre il rischio di `429` o ban dai provider esterni
+- In produzione avrebbe senso introdurre limiti anche sulla nostra API, inclusi scenari non autenticati, per mantenere il servizio fruibile da un pubblico piu' ampio ed evitare che pochi client ne consumino in modo sproporzionato la capacita'
