@@ -1,6 +1,6 @@
-# Architecture Notes
+# Ipotesi Di Architettura
 
-Questo documento raccoglie idee, ipotesi e decisioni architetturali del progetto.
+Questo documento raccoglie idee, ipotesi e opzioni architetturali del progetto.
 
 L'obiettivo non e' definire tutto subito, ma costruire una traccia chiara di come vogliamo organizzare codice, servizi e componenti di supporto.
 
@@ -10,10 +10,11 @@ L'obiettivo non e' definire tutto subito, ma costruire una traccia chiara di com
 - Tenere separate le scelte sul codice da quelle di infrastruttura.
 - Segnare in modo esplicito cosa e' deciso, cosa e' solo un'ipotesi e cosa resta aperto.
 - Privilegiare soluzioni semplici, leggibili e facili da spiegare in colloquio.
+- Trattarlo come documento esplorativo, non come descrizione finale dell'implementazione.
 
-## Stato attuale
+## Stato Del Documento
 
-- Documento iniziale, da popolare progressivamente.
+- Documento esplorativo, utile a tracciare opzioni e dubbi prima di convergere sulle decisioni finali.
 
 ## Architettura del codice
 
@@ -26,7 +27,7 @@ L'obiettivo non e' definire tutto subito, ma costruire una traccia chiara di com
 - Usare `NestJS` per strutturare le API, la validazione, la documentazione e i componenti applicativi
 - Usare `Prisma` come strumento di accesso al dato per questa challenge
 
-### Decisioni confermate
+### Ipotesi forti
 
 - `NestJS` sara' il framework applicativo principale
 - `Prisma` sara' la soluzione di accesso al dato per questa challenge
@@ -51,7 +52,7 @@ L'obiettivo non e' definire tutto subito, ma costruire una traccia chiara di com
 - Prevedere un `docker-compose.yml` per orchestrare l'ambiente locale completo
 - Usare `docker-compose` per avviare anche eventuali servizi accessori come database e cache, necessari a simulare in locale un ambiente realistico e riproducibile
 
-### Decisioni confermate
+### Ipotesi forti
 
 - Il `Dockerfile` copre il packaging e il runtime dell'applicazione
 - Il `docker-compose.yml` copre l'avvio locale dell'intero sistema, inclusi i servizi di supporto
