@@ -16,7 +16,7 @@ L'obiettivo e' rendere esplicito il ragionamento dietro le scelte, in modo che s
 - La IA ci auta ad individuare eventuali edge case e suggerirà modi per rompere il codice
 - Dove possibile si testa sempre unitariamente
 - I test e2 ci proviamo ma sono da considerare nice to have, in quanto onerosi da mettere su
-- Anche se non esplicitato nel brief, vogliamo che le API siano protette
+- Anche se non esplicitato nel brief, vogliamo che le API siano protette; possiamo eventualmente prevedere un tot di chiamaste non protette, se proprio (possiamo fare in modo che la guard sia abilitabile in modo semplice)
 - La creazione utenti e' fuori scope; useremo invece seed nel repository con alcuni utenti di test
 - Dobbiamo documentare chiaramente i possibili codici di errore delle nostre API, inclusi almeno 404, 429 e 5xx
 - Metteremo una cache davanti alle chiamate verso i servizi di terze parti per evitare richieste ripetute non necessarie
