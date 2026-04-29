@@ -47,7 +47,7 @@ pokemons["mewtwo"] = {
   name: "mewtwo",
   description: {
     status: "translated" | "temporarily_unavailable" | "description_missing",
-    text: null
+    text: string | null
   },
   habitat: "rare",
   isLegendary: true
