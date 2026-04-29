@@ -59,13 +59,13 @@ docker build -t pokemon-challenge .
 Run the container:
 
 ```bash
-docker run --env-file .env -p 5000:5000 pokemon-challenge
+docker run --env-file .env --rm -p 5000:5000 pokemon-challenge
 ```
 
 If Docker reports that port `5000` is already in use on your machine, keep the container port unchanged and only switch the host port. For example:
 
 ```bash
-docker run --env-file .env -p 8090:5000 pokemon-challenge
+docker run --env-file .env --rm -p 8090:5000 pokemon-challenge
 ```
 
 This means the application still listens on port `5000` inside the container, but it is exposed on `http://localhost:8090` on your machine.
