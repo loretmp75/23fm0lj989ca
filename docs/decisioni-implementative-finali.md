@@ -35,6 +35,7 @@ L'obiettivo e' distinguere in modo netto tra:
 ### Integrazione con servizi esterni
 
 - `PokéAPI` restera' la fonte dei dati Pokemon richiesti dal brief
+- La descrizione del Pokemon verra' estratta dal primo elemento in inglese dell'array `flavor_text` dell'endpoint `pokemon-species`; se non e' presente alcuna voce in inglese, la descrizione sara' trattata come assente
 - `FunTranslations` restera' il provider di traduzione per l'endpoint tradotto
 - Davanti alle chiamate verso provider esterni useremo una cache in memoria
 - A livello concettuale, la cache conservera' i dati di dominio che ci interessano, indicizzati per nome Pokemon, invece dei payload completi restituiti dai provider
@@ -45,8 +46,8 @@ pokemons = {};
 pokemons["mewtwo"] = {
   name: "mewtwo",
   description: {
-    status: "translated" | "temporarily_unavailable",
-    text: "..."
+    status: "translated" | "temporarily_unavailable" | "description_missing",
+    text: null
   },
   habitat: "rare",
   isLegendary: true
@@ -62,7 +63,7 @@ pokemons["mewtwo"] = {
 
 ```ts
 type TranslationContext = {
-  description: string;
+  description: string | null;
   habitat: string | null;
   isLegendary: boolean;
 };
