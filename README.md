@@ -19,8 +19,9 @@ L'obiettivo non e' solo soddisfare i requisiti funzionali minimi, ma anche rende
 
 - [AGENTS.md](AGENTS.md): working agreement del progetto e linee guida di collaborazione
 - [docs/source_docs/software-engineering-challenge.md](docs/source_docs/software-engineering-challenge.md): brief del challenge, usato come fonte di verita'
-- [docs/ipotesi-architettura.md](docs/ipotesi-architettura.md): ipotesi architetturali, idee esplorative e direzioni valutate
-- [docs/considerazioni.md](docs/considerazioni.md): note di ragionamento, tradeoff e punti da attenzionare
+- [docs/brainstorming/README.md](docs/brainstorming/README.md): spiega lo scopo dei documenti esplorativi e del loro mantenimento come storico
+- [docs/brainstorming/ipotesi-architettura.md](docs/brainstorming/ipotesi-architettura.md): ipotesi architetturali, idee esplorative e direzioni valutate
+- [docs/brainstorming/considerazioni.md](docs/brainstorming/considerazioni.md): note di ragionamento, tradeoff e punti da attenzionare
 - [docs/decisioni-implementative-finali.md](docs/decisioni-implementative-finali.md): decisioni implementative effettivamente adottate per il POC
 - [docs/data](docs/data): fixture e payload di esempio usati per analizzare i provider esterni
 
