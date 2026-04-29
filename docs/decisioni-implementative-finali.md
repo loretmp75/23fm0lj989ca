@@ -25,7 +25,9 @@ L'obiettivo e' distinguere in modo netto tra:
 
 - L'API esporra' i due endpoint richiesti dal brief: uno per le informazioni base del Pokemon e uno per la descrizione tradotta
 - L'endpoint tradotto provera' sempre ad applicare una traduzione: `Yoda` per Pokemon con habitat `cave` o `isLegendary = true`, `Shakespeare` in tutti gli altri casi
-- L'endpoint tradotto potra' esporre un metadato `translationStatus` con soli due valori: `translated` e `temporarily_unavailable`
+- L'endpoint tradotto esporra' un metadato `translationStatus` con tre valori: `translated`, `temporarily_unavailable` e `description_missing`
+- `description_missing` viene restituito quando `PokéAPI` non contiene alcuna voce `flavor_text` in inglese per il Pokemon richiesto; in quel caso `description` sara' `null`
+- Sull'endpoint base, se la descrizione e' assente, `description` sara' `null` senza campi aggiuntivi
 - Il coordinamento del flusso applicativo restera' concentrato in un `PokemonQueryService` con ruolo di facade, per evitare che controller, servizi di traduzione e componenti di cache condividano in modo confuso la stessa responsabilita'
 - La scelta del tipo di traduzione restera' incapsulata in un `TranslationService`
 - L'accesso e l'aggiornamento della cache resteranno incapsulati in un `PokemonCacheService`
