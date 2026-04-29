@@ -75,9 +75,11 @@ type TranslationContext = {
 
 - Se i dati Pokemon richiesti sono gia' in cache, la risposta verra' servita dalla cache senza chiamare il provider
 - Se la traduzione richiesta e' gia' in cache, la risposta verra' servita dalla cache
+- Un `404` restituito da `PokéAPI` verra' propagato come `404` anche dalla nostra API, perche' in quel caso il dato richiesto non e' disponibile
 - Se la traduzione serve, non e' in cache e il budget outbound verso `FunTranslations` lo consente, chiameremo il provider, salveremo il risultato in cache e risponderemo con `translationStatus = translated`
 - Se la traduzione serve ma non puo' essere richiesta per limiti o indisponibilita' temporanea del provider, useremo la descrizione standard e risponderemo con `translationStatus = temporarily_unavailable`
 - Se i dati Pokemon non sono in cache e non possono essere richiesti a `PokéAPI`, non essendoci un fallback equivalente, la risposta corretta sara' un errore `429 Too Many Requests`
+- Errori inattesi o temporanei dei provider esterni, diversi da `404` e `429`, verranno trattati come indisponibilita' momentanea del servizio e mappati su `503 Service Unavailable`
 
 ### Testing
 
@@ -102,6 +104,7 @@ type TranslationContext = {
 - I log saranno strutturati in formato `JSON`, per rendere piu' semplice leggerli, filtrarli e analizzarli
 - Nel POC i log potranno essere emessi in console
 - La scelta della libreria terra' conto della possibilita' di integrare in futuro un sistema di logging esterno senza dover riscrivere il codice applicativo
+- In produzione sarebbe opportuno configurare anche allarmi sui pattern di errore persistenti o anomali, in particolare verso i provider esterni
 
 ## Tradeoff dichiarati
 
