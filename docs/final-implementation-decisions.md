@@ -26,18 +26,20 @@ The goal is to clearly distinguish between:
 - The API will expose the two endpoints required by the brief: one for basic Pokemon information and one for the translated description
 - The translated endpoint will always attempt a translation: `Yoda` for Pokemon with habitat `cave` or `isLegendary = true`, `Shakespeare` in all other cases
 - The translated endpoint will expose a `translationStatus` metadata field with three possible values: `translated`, `temporarily_unavailable`, and `description_missing`
+- `translationStatus` is a deliberate extension beyond the minimum fields explicitly required by the brief; it is kept to make fallback behavior explicit to API clients instead of leaving it implicit in the returned description alone
 - `description_missing` is returned when `PokéAPI` contains no English entry in `flavor_text_entries` for the requested Pokemon; in that case `description` will be `null`
 - On the basic endpoint, if the description is absent, `description` will be `null` without additional fields
 - Application flow orchestration will remain concentrated in a `PokemonQueryService` acting as a facade, so that controllers, translation services, and cache components do not share the same responsibility in a confusing way
 - The choice of translation type will remain encapsulated in a `TranslationService`
 - Cache access and updates will remain encapsulated in a `PokemonCacheService`
+- Authentication is outside the scope of the final POC, even though it was explored during brainstorming as a possible extension for a more realistic system boundary
 
 ### External Service Integration
 
 - `PokéAPI` will remain the source of Pokemon data required by the brief
 - The Pokemon description will be extracted from the first English element in the `flavor_text_entries` array of the `pokemon-species` endpoint; if no English entry exists, the description will be treated as absent
 - The description text will be normalized by removing control characters (`\n`, `\f`, `\r`) and collapsing repeated whitespace; this is an acceptable simplification for a flat string field in a JSON API, while in production it might be preferable to preserve meaningful line breaks if the text is rendered with structure
-- `FunTranslations` will remain the translation provider for the translated endpoint
+- `FunTranslations` will remain the translation provider for the translated endpoint, using the base URL indicated by the brief: `https://funtranslations.mercxry.me/`
 - An in-memory cache will be placed in front of external provider calls
 - Conceptually, the cache will store the domain data we actually care about, keyed by Pokemon name, rather than the full raw payloads returned by providers
 - A simplified representation is the following:
@@ -61,6 +63,7 @@ pokemons["mewtwo"] = {
 - When the translated endpoint finds a `not_translated` state in cache, it attempts translation, updates the cache, and responds with the updated status
 - The cache will be adopted both to reduce latency and to better respect provider policies, especially the `PokéAPI` Fair Use Policy
 - The cache TTL will be `24 hours`, configurable through an environment variable
+- The final POC will not expose a dedicated cache invalidation endpoint or admin operation; cache refresh will happen through TTL expiry or process restart, and manual invalidation is intentionally left as a production-oriented evolution
 - The final solution will not use `Redis`; the cache will remain local to the application process
 - `TranslationService` will use an internal strategy to select the translator to apply based on Pokemon context
 - To avoid tying the interface too tightly to the current rules only, `TranslationService` will receive an application context object modeled as `TranslationContext`, including at least description, habitat, and `isLegendary`, while leaving room for future extensions without changing the service contract
@@ -73,18 +76,20 @@ type TranslationContext = {
   isLegendary: boolean;
 };
 ```
-- To limit impact on the translation provider, an in-memory outbound control will prevent exceeding the documented limit of `5` requests per minute toward `FunTranslations`
+- To limit impact on the translation provider, an in-memory outbound control will prevent exceeding the configured limit of `5` requests per minute toward `FunTranslations`
 - No general rate limit will be introduced on our own API in the POC
-- If the requested data is not in cache and cannot be requested from `PokéAPI` because the outbound budget is exhausted, our API will respond with `429`
+- To limit impact on the Pokemon data provider, an in-memory outbound control will prevent exceeding the configured limit of `60` requests per minute toward `PokéAPI`
+- Fine tuning of outbound limits is outside the scope of the challenge; the chosen thresholds are meant to make our POC interpretation of sustainable provider usage explicit, not to claim them as provider-certified limits
 
 ### Error Handling And Fallback
 
 - If the requested Pokemon data is already in cache, the response will be served from cache without calling the provider
 - If the requested translation is already in cache, the response will be served from cache
 - A `404` returned by `PokéAPI` will be propagated as `404` by our API as well, because in that case the requested data is not available
+- If the requested data is not in cache and cannot be requested from `PokéAPI` because our configured outbound fair-use budget is exhausted, our API will respond with `429 Too Many Requests`
+- If `PokéAPI` responds with `429` and no cached data is available, our API will also respond with `429`, because in that case the upstream request cannot currently be satisfied
 - If translation is required, is not in cache, and outbound budget toward `FunTranslations` allows it, we will call the provider, save the result in cache, and respond with `translationStatus = translated`
 - If translation is required but cannot be requested because of provider limits or temporary unavailability, we will use the standard description and respond with `translationStatus = temporarily_unavailable`
-- If Pokemon data is not in cache and cannot be requested from `PokéAPI`, with no equivalent fallback available, the correct response will be `429 Too Many Requests`
 - Unexpected or temporary provider errors other than `404` and `429` will be treated as temporary service unavailability and mapped to `503 Service Unavailable`
 
 ### Testing
@@ -96,6 +101,7 @@ type TranslationContext = {
 
 **External provider error handling**
 - We will verify that a `404` from `PokéAPI` produces a `404` from our API
+- We will verify that, when the local outbound fair-use limit toward `PokéAPI` is exhausted and no cached data is available, our API responds with `429`
 - We will verify that a `429` from `PokéAPI`, in the absence of cached data, produces a `429` from our API
 - We will verify that an unexpected `PokéAPI` error (for example `500` or timeout) produces a `503` from our API
 - We will verify that a `429` from `FunTranslations` produces fallback to the standard description with `translationStatus = temporarily_unavailable`
@@ -124,6 +130,7 @@ type TranslationContext = {
 - The `Dockerfile` will be based on `Node 24`
 - We will not use `docker-compose.yml`, in order to keep the project aligned with a POC that has no mandatory local infrastructure services
 - We will not use `Postgres`, because the final solution will not include user authentication or dedicated application persistence
+- No user seed data will be introduced in the final solution, because authentication has been explicitly left out of scope for this POC
 
 ### Logging And Observability
 
@@ -136,6 +143,9 @@ type TranslationContext = {
 ## Declared Tradeoffs
 
 - An in-memory cache is sufficient for the scope of the challenge, but in production a distributed cache such as `Redis` would be more appropriate when multiple application instances are involved
-- In-memory outbound limits are adequate for a POC, but in production they should preferably be persisted or centralized to avoid inconsistency across instances and reduce the risk of `429` responses or provider bans
+- TTL-only cache refresh keeps the POC simple, but in production an explicit invalidation mechanism would be preferable for operational control and faster recovery from stale or incorrect cached data
+- In-memory outbound limits are adequate for a POC where they are implemented, but in production they should preferably be persisted or centralized to avoid inconsistency across instances and reduce the risk of `429` responses or provider bans
+- In production, repeated `429` responses from third-party providers should feed back into outbound protection policies, so limits can be tightened or adapted dynamically to reduce the risk of provider bans or prolonged throttling
 - In production it would make sense to introduce limits on our own API as well, including unauthenticated scenarios, in order to keep the service usable for a broader audience and prevent a small number of clients from consuming a disproportionate amount of capacity
+- The `PokéAPI` outbound limit of `60` requests per minute is a pragmatic POC baseline used to make fair use explicit; in production it should be revisited based on real traffic, provider guidance, and operational evidence
 - Console logging is sufficient in the POC, but in production events should preferably be sent to a dedicated external system while still preserving a structured format
