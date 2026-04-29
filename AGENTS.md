@@ -24,6 +24,7 @@ This repository is for a job interview coding challenge based on the brief in [d
 - Do not rewrite the project around a different stack.
 - Do not optimize for AI-style polish over clarity and explainability.
 - Do not add unnecessary complexity just because the task is small.
+- Do not read `docs/source_docs/TrueLayer-_Software_Engineering_Challenge_2026.pdf`; use `docs/source_docs/software-engineering-challenge.md` instead, which contains the same content.
 
 ## Preferred deliverables
 
