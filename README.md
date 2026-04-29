@@ -1,0 +1,18 @@
+# Pokemon Challenge
+
+Repository di lavoro per il coding challenge descritto in [docs/source_docs/software-engineering-challenge.md](docs/source_docs/software-engineering-challenge.md).
+
+In questa fase il repository raccoglie soprattutto brief, note di ragionamento e decisioni implementative, in modo da rendere esplicito il percorso seguito prima dell'implementazione.
+
+## Documentazione del repository
+
+- [AGENTS.md](AGENTS.md): working agreement del progetto e linee guida di collaborazione
+- [docs/source_docs/software-engineering-challenge.md](docs/source_docs/software-engineering-challenge.md): brief del challenge, usato come fonte di verita'
+- [docs/ipotesi-architettura.md](docs/ipotesi-architettura.md): ipotesi architetturali, idee esplorative e direzioni valutate
+- [docs/considerazioni.md](docs/considerazioni.md): note di ragionamento, tradeoff e punti da attenzionare
+- [docs/decisioni-implementative-finali.md](docs/decisioni-implementative-finali.md): decisioni implementative effettivamente adottate per il POC
+- [docs/data](docs/data): fixture e payload di esempio usati per analizzare i provider esterni
+
+## Nota
+
+Le istruzioni di esecuzione verranno aggiunte quando l'implementazione applicativa sara' presente nel repository.
