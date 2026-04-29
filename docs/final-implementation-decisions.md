@@ -76,6 +76,7 @@ type TranslationContext = {
   isLegendary: boolean;
 };
 ```
+
 - To limit impact on the translation provider, an in-memory outbound control will prevent exceeding the configured limit of `5` requests per minute toward `FunTranslations`
 - No general rate limit will be introduced on our own API in the POC
 - To limit impact on the Pokemon data provider, an in-memory outbound control will prevent exceeding the configured limit of `60` requests per minute toward `PokéAPI`
@@ -94,12 +95,14 @@ type TranslationContext = {
 
 ### Testing
 
-**Description selection and normalization**
+#### Description selection and normalization
+
 - We will verify that the first English element of `flavor_text_entries` is selected; if multiple English entries are present, the first one will be used
 - We will verify that, when no English entries exist, the description is treated as absent: `description = null` on the basic endpoint and `translationStatus = description_missing` on the translated endpoint
 - We will verify that normalization removes control characters (`\n`, `\f`, `\r`) and collapses repeated whitespace into a single space
 
-**External provider error handling**
+#### External provider error handling
+
 - We will verify that a `404` from `PokéAPI` produces a `404` from our API
 - We will verify that, when the local outbound fair-use limit toward `PokéAPI` is exhausted and no cached data is available, our API responds with `429`
 - We will verify that a `429` from `PokéAPI`, in the absence of cached data, produces a `429` from our API
@@ -107,14 +110,16 @@ type TranslationContext = {
 - We will verify that a `429` from `FunTranslations` produces fallback to the standard description with `translationStatus = temporarily_unavailable`
 - We will verify that an unexpected `FunTranslations` error (for example `500` or timeout) also produces fallback with `translationStatus = temporarily_unavailable`
 
-**Cache flow**
+#### Cache flow
+
 - We will verify that when cache contains state `not_translated`, the translated endpoint attempts translation, updates the cache, and returns `translationStatus = translated`
 - We will verify that when cache contains state `not_translated` and outbound budget is exhausted, the response uses the standard description with `translationStatus = temporarily_unavailable`
 - We will verify that when cache contains state `translated`, the translated endpoint does not call `FunTranslations` and returns the already stored text
 - We will verify that when cache contains state `temporarily_unavailable` and outbound budget is available, translation is retried, cache is updated, and the new description is returned
 - We will verify that when cache contains state `temporarily_unavailable` and budget is exhausted, the already stored standard text is returned without new provider calls
 
-**Component responsibilities**
+#### Component responsibilities
+
 - We will verify that `PokemonQueryService`, as the use-case facade, is the only point orchestrating cache reads, provider calls, and updates to the final description state
 - We will verify that `TranslationService` correctly selects the translation strategy (`Yoda` or `Shakespeare`) from the received context
 - We will verify that `PokemonCacheService` remains the only technical access point to the application cache
