@@ -1,30 +1,30 @@
 # Pokemon Challenge
 
-Repository di lavoro per il coding challenge descritto in [docs/source_docs/software-engineering-challenge.md](docs/source_docs/software-engineering-challenge.md).
+Working repository for the coding challenge described in [docs/source_docs/software-engineering-challenge.md](docs/source_docs/software-engineering-challenge.md).
 
-In questa fase il repository raccoglie soprattutto brief, note di ragionamento e decisioni implementative, in modo da rendere esplicito il percorso seguito prima dell'implementazione.
+At this stage the repository mainly collects the brief, design notes, and implementation decisions so the reasoning path is explicit before the codebase is fully implemented.
 
-## Contesto del challenge
+## Challenge Context
 
-Il challenge viene affrontato con un taglio coerente con un ruolo `Senior Software Engineer` / `Tech Team Lead`.
+The challenge is being approached with a scope and communication style consistent with a `Senior Software Engineer` / `Tech Team Lead` role.
 
-L'obiettivo non e' solo soddisfare i requisiti funzionali minimi, ma anche rendere visibili:
+The goal is not only to satisfy the minimum functional requirements, but also to make the following visible:
 
-- chiarezza delle decisioni implementative
-- gestione consapevole del perimetro
-- tradeoff tra POC e possibili evoluzioni production-grade
-- attenzione a test, osservabilita' e integrazione con provider esterni
+- clarity of implementation decisions
+- conscious scope management
+- tradeoffs between a POC and possible production-grade evolutions
+- attention to testing, observability, and third-party provider integration
 
-## Documentazione del repository
+## Repository Documentation
 
-- [AGENTS.md](AGENTS.md): working agreement del progetto e linee guida di collaborazione
-- [docs/source_docs/software-engineering-challenge.md](docs/source_docs/software-engineering-challenge.md): brief del challenge, usato come fonte di verita'
-- [docs/brainstorming/README.md](docs/brainstorming/README.md): spiega lo scopo dei documenti esplorativi e del loro mantenimento come storico
-- [docs/brainstorming/ipotesi-architettura.md](docs/brainstorming/ipotesi-architettura.md): ipotesi architetturali, idee esplorative e direzioni valutate
-- [docs/brainstorming/considerazioni.md](docs/brainstorming/considerazioni.md): note di ragionamento, tradeoff e punti da attenzionare
-- [docs/decisioni-implementative-finali.md](docs/decisioni-implementative-finali.md): decisioni implementative effettivamente adottate per il POC
-- [docs/data](docs/data): fixture e payload di esempio usati per analizzare i provider esterni
+- [AGENTS.md](AGENTS.md): project working agreement and collaboration guidelines
+- [docs/source_docs/software-engineering-challenge.md](docs/source_docs/software-engineering-challenge.md): challenge brief, treated as the source of truth
+- [docs/brainstorming/README.md](docs/brainstorming/README.md): explains the purpose of the exploratory documents and why they are kept as project history
+- [docs/brainstorming/ipotesi-architettura.md](docs/brainstorming/ipotesi-architettura.md): architectural hypotheses, exploratory ideas, and evaluated directions
+- [docs/brainstorming/considerazioni.md](docs/brainstorming/considerazioni.md): notes, tradeoffs, and analysis checkpoints
+- [docs/final-implementation-decisions.md](docs/final-implementation-decisions.md): implementation decisions currently adopted for the POC
+- [docs/data](docs/data): fixtures and sample payloads used to inspect external providers
 
-## Nota
+## Note
 
-Le istruzioni di esecuzione verranno aggiunte quando l'implementazione applicativa sara' presente nel repository.
+Run instructions will be added once the application implementation is present in the repository.

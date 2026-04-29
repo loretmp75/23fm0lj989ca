@@ -1,0 +1,141 @@
+# Final Implementation Decisions
+
+This document collects the implementation decisions currently adopted in the project.
+
+For this challenge, we consciously chose to simplify the architecture and treat the solution as a proof of concept aimed at satisfying the brief well within a constrained scope. Additional ideas that emerged during design are not considered mandatory parts of the final implementation, and remain documented only as possible improvements, extensions, or evolutions toward a more production-oriented context.
+
+The goal is to clearly distinguish between:
+
+- hypotheses or alternatives explored during design
+- choices that actually made it into the current solution
+
+## How To Use This File
+
+- Update this document only when a decision has actually been confirmed and implemented, or when it has been explicitly fixed as a final choice
+- Prefer short, verifiable statements that are easy to defend during an interview
+- Keep tradeoffs close to the related decision, without turning this file into a brainstorming space
+
+## Current State
+
+- Initial document, to be completed alongside implementation
+
+## Final Decisions
+
+### API
+
+- The API will expose the two endpoints required by the brief: one for basic Pokemon information and one for the translated description
+- The translated endpoint will always attempt a translation: `Yoda` for Pokemon with habitat `cave` or `isLegendary = true`, `Shakespeare` in all other cases
+- The translated endpoint will expose a `translationStatus` metadata field with three possible values: `translated`, `temporarily_unavailable`, and `description_missing`
+- `description_missing` is returned when `PokéAPI` contains no English entry in `flavor_text_entries` for the requested Pokemon; in that case `description` will be `null`
+- On the basic endpoint, if the description is absent, `description` will be `null` without additional fields
+- Application flow orchestration will remain concentrated in a `PokemonQueryService` acting as a facade, so that controllers, translation services, and cache components do not share the same responsibility in a confusing way
+- The choice of translation type will remain encapsulated in a `TranslationService`
+- Cache access and updates will remain encapsulated in a `PokemonCacheService`
+
+### External Service Integration
+
+- `PokéAPI` will remain the source of Pokemon data required by the brief
+- The Pokemon description will be extracted from the first English element in the `flavor_text_entries` array of the `pokemon-species` endpoint; if no English entry exists, the description will be treated as absent
+- The description text will be normalized by removing control characters (`\n`, `\f`, `\r`) and collapsing repeated whitespace; this is an acceptable simplification for a flat string field in a JSON API, while in production it might be preferable to preserve meaningful line breaks if the text is rendered with structure
+- `FunTranslations` will remain the translation provider for the translated endpoint
+- An in-memory cache will be placed in front of external provider calls
+- Conceptually, the cache will store the domain data we actually care about, keyed by Pokemon name, rather than the full raw payloads returned by providers
+- A simplified representation is the following:
+
+```ts
+pokemons = {};
+pokemons["mewtwo"] = {
+  name: "mewtwo",
+  description: {
+    status: "not_translated" | "translated" | "temporarily_unavailable" | "description_missing",
+    text: string | null
+  },
+  habitat: "rare",
+  isLegendary: true
+}
+```
+
+- The cache will be populated on first access with the information available at that moment, and updated later when some data is still missing
+- `not_translated` is an internal cache state: it indicates that a description is present but translation has not been attempted yet; it is never exposed in the API response
+- `description_missing`, `translated`, and `temporarily_unavailable` are the only values returned to clients through the `translationStatus` field of the translated endpoint
+- When the translated endpoint finds a `not_translated` state in cache, it attempts translation, updates the cache, and responds with the updated status
+- The cache will be adopted both to reduce latency and to better respect provider policies, especially the `PokéAPI` Fair Use Policy
+- The cache TTL will be `24 hours`, configurable through an environment variable
+- The final solution will not use `Redis`; the cache will remain local to the application process
+- `TranslationService` will use an internal strategy to select the translator to apply based on Pokemon context
+- To avoid tying the interface too tightly to the current rules only, `TranslationService` will receive an application context object modeled as `TranslationContext`, including at least description, habitat, and `isLegendary`, while leaving room for future extensions without changing the service contract
+- A possible representation of the context is the following:
+
+```ts
+type TranslationContext = {
+  description: string | null;
+  habitat: string | null;
+  isLegendary: boolean;
+};
+```
+- To limit impact on the translation provider, an in-memory outbound control will prevent exceeding the documented limit of `5` requests per minute toward `FunTranslations`
+- No general rate limit will be introduced on our own API in the POC
+- If the requested data is not in cache and cannot be requested from `PokéAPI` because the outbound budget is exhausted, our API will respond with `429`
+
+### Error Handling And Fallback
+
+- If the requested Pokemon data is already in cache, the response will be served from cache without calling the provider
+- If the requested translation is already in cache, the response will be served from cache
+- A `404` returned by `PokéAPI` will be propagated as `404` by our API as well, because in that case the requested data is not available
+- If translation is required, is not in cache, and outbound budget toward `FunTranslations` allows it, we will call the provider, save the result in cache, and respond with `translationStatus = translated`
+- If translation is required but cannot be requested because of provider limits or temporary unavailability, we will use the standard description and respond with `translationStatus = temporarily_unavailable`
+- If Pokemon data is not in cache and cannot be requested from `PokéAPI`, with no equivalent fallback available, the correct response will be `429 Too Many Requests`
+- Unexpected or temporary provider errors other than `404` and `429` will be treated as temporary service unavailability and mapped to `503 Service Unavailable`
+
+### Testing
+
+**Description selection and normalization**
+- We will verify that the first English element of `flavor_text_entries` is selected; if multiple English entries are present, the first one will be used
+- We will verify that, when no English entries exist, the description is treated as absent: `description = null` on the basic endpoint and `translationStatus = description_missing` on the translated endpoint
+- We will verify that normalization removes control characters (`\n`, `\f`, `\r`) and collapses repeated whitespace into a single space
+
+**External provider error handling**
+- We will verify that a `404` from `PokéAPI` produces a `404` from our API
+- We will verify that a `429` from `PokéAPI`, in the absence of cached data, produces a `429` from our API
+- We will verify that an unexpected `PokéAPI` error (for example `500` or timeout) produces a `503` from our API
+- We will verify that a `429` from `FunTranslations` produces fallback to the standard description with `translationStatus = temporarily_unavailable`
+- We will verify that an unexpected `FunTranslations` error (for example `500` or timeout) also produces fallback with `translationStatus = temporarily_unavailable`
+
+**Cache flow**
+- We will verify that when cache contains state `not_translated`, the translated endpoint attempts translation, updates the cache, and returns `translationStatus = translated`
+- We will verify that when cache contains state `not_translated` and outbound budget is exhausted, the response uses the standard description with `translationStatus = temporarily_unavailable`
+- We will verify that when cache contains state `translated`, the translated endpoint does not call `FunTranslations` and returns the already stored text
+- We will verify that when cache contains state `temporarily_unavailable` and outbound budget is available, translation is retried, cache is updated, and the new description is returned
+- We will verify that when cache contains state `temporarily_unavailable` and budget is exhausted, the already stored standard text is returned without new provider calls
+
+**Component responsibilities**
+- We will verify that `PokemonQueryService`, as the use-case facade, is the only point orchestrating cache reads, provider calls, and updates to the final description state
+- We will verify that `TranslationService` correctly selects the translation strategy (`Yoda` or `Shakespeare`) from the received context
+- We will verify that `PokemonCacheService` remains the only technical access point to the application cache
+
+### Stack And Framework
+
+- The application framework will be `NestJS`, which provides clear structure, integrated validation, and native support for `OpenAPI`/`Swagger` endpoint documentation
+- The test framework will be `Jest`, included by default in `NestJS` with no additional setup required
+
+### Local Execution And Packaging
+
+- The final solution will provide a single `Dockerfile`
+- The `Dockerfile` will be based on `Node 24`
+- We will not use `docker-compose.yml`, in order to keep the project aligned with a POC that has no mandatory local infrastructure services
+- We will not use `Postgres`, because the final solution will not include user authentication or dedicated application persistence
+
+### Logging And Observability
+
+- We will introduce application logging with coherent log levels used intentionally rather than arbitrarily
+- Logs will be structured in `JSON` format so they are easier to read, filter, and analyze
+- In the POC, logs may be emitted to console
+- The chosen library will take into account the possibility of future integration with an external logging system without rewriting application code
+- In production, alerts should also be configured for persistent or anomalous error patterns, especially toward external providers
+
+## Declared Tradeoffs
+
+- An in-memory cache is sufficient for the scope of the challenge, but in production a distributed cache such as `Redis` would be more appropriate when multiple application instances are involved
+- In-memory outbound limits are adequate for a POC, but in production they should preferably be persisted or centralized to avoid inconsistency across instances and reduce the risk of `429` responses or provider bans
+- In production it would make sense to introduce limits on our own API as well, including unauthenticated scenarios, in order to keep the service usable for a broader audience and prevent a small number of clients from consuming a disproportionate amount of capacity
+- Console logging is sufficient in the POC, but in production events should preferably be sent to a dedicated external system while still preserving a structured format
