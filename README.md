@@ -27,4 +27,54 @@ The goal is not only to satisfy the minimum functional requirements, but also to
 
 ## Note
 
-Run instructions will be added once the application implementation is present in the repository.
+## Minimal Runtime Setup
+
+The repository now includes a minimal `NestJS` application bootstrap so the project can be started and containerized while the Pokemon-specific features are implemented incrementally.
+
+### Local Run
+
+Requirements:
+
+- `Node.js 24`
+- `npm`
+
+Commands:
+
+```bash
+npm install
+npm run build
+npm run start:dev
+```
+
+The application listens on port `5000` by default and reads configuration from `.env`.
+
+### Docker Run
+
+Build the image:
+
+```bash
+docker build -t pokemon-challenge .
+```
+
+Run the container:
+
+```bash
+docker run --env-file .env --rm -p 5000:5000 pokemon-challenge
+```
+
+If Docker reports that port `5000` is already in use on your machine, keep the container port unchanged and only switch the host port. For example:
+
+```bash
+docker run --env-file .env --rm -p 8090:5000 pokemon-challenge
+```
+
+This means the application still listens on port `5000` inside the container, but it is exposed on `http://localhost:8090` on your machine.
+
+### Environment Variables
+
+The minimal setup currently uses:
+
+- `PORT`: HTTP port exposed by the Nest application
+- `NODE_ENV`: runtime environment label
+
+Use `.env.example` as the template for local configuration.

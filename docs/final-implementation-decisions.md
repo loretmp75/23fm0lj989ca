@@ -95,6 +95,12 @@ type TranslationContext = {
 
 ### Testing
 
+- The testing strategy will prioritize very high coverage on unit tests and only a minimal number of end-to-end tests
+- End-to-end tests will be kept intentionally small because they are slower, intrinsically more complex, and more expensive to maintain than unit tests in the scope of this challenge
+- End-to-end coverage will focus on a few high-value HTTP contract checks rather than attempting broad scenario duplication already covered by unit tests
+- A dedicated end-to-end test will cover throttling behavior, because throttling is a deliberate cross-cutting behavior that is easy to break without noticing
+- In the throttling end-to-end test, rate limiting will be configured specifically for the test environment with `limit = 1` and a short enough time window, then two consecutive requests will be executed to verify that the second one returns `429`
+
 #### Description selection and normalization
 
 - We will verify that the first English element of `flavor_text_entries` is selected; if multiple English entries are present, the first one will be used
