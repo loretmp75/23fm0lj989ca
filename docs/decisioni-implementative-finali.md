@@ -35,7 +35,8 @@ L'obiettivo e' distinguere in modo netto tra:
 ### Integrazione con servizi esterni
 
 - `PokéAPI` restera' la fonte dei dati Pokemon richiesti dal brief
-- La descrizione del Pokemon verra' estratta dal primo elemento in inglese dell'array `flavor_text` dell'endpoint `pokemon-species`; se non e' presente alcuna voce in inglese, la descrizione sara' trattata come assente
+- La descrizione del Pokemon verra' estratta dal primo elemento in inglese dell'array `flavor_text_entries` dell'endpoint `pokemon-species`; se non e' presente alcuna voce in inglese, la descrizione sara' trattata come assente
+- Il testo della descrizione verra' normalizzato rimuovendo i caratteri di controllo (`\n`, `\f`, `\r`) e collassando gli spazi multipli; e' una semplificazione adeguata per un campo stringa piatto in una API JSON, ma in produzione potrebbe essere preferibile preservare i ritorni a capo significativi se il testo viene renderizzato con struttura
 - `FunTranslations` restera' il provider di traduzione per l'endpoint tradotto
 - Davanti alle chiamate verso provider esterni useremo una cache in memoria
 - A livello concettuale, la cache conservera' i dati di dominio che ci interessano, indicizzati per nome Pokemon, invece dei payload completi restituiti dai provider
@@ -46,7 +47,7 @@ pokemons = {};
 pokemons["mewtwo"] = {
   name: "mewtwo",
   description: {
-    status: "translated" | "temporarily_unavailable" | "description_missing",
+    status: "not_translated" | "translated" | "temporarily_unavailable" | "description_missing",
     text: string | null
   },
   habitat: "rare",
@@ -54,8 +55,12 @@ pokemons["mewtwo"] = {
 }
 ```
 
-- Nel caso dell'endpoint tradotto, lo stato della descrizione indichera' se la traduzione e' stata ottenuta oppure se la descrizione standard e' stata restituita per indisponibilita' temporanea della traduzione
+- La cache viene popolata al primo accesso con le informazioni disponibili in quel momento, e aggiornata successivamente se mancano dati
+- `not_translated` e' uno stato interno della cache: indica che la descrizione e' presente ma la traduzione non e' ancora stata tentata; non viene mai esposto nell'API response
+- `description_missing`, `translated` e `temporarily_unavailable` sono gli unici valori restituiti al client tramite il campo `translationStatus` dell'endpoint tradotto
+- Quando l'endpoint tradotto trova in cache uno stato `not_translated`, tenta la traduzione, aggiorna la cache e risponde con lo stato aggiornato
 - La cache verra' adottata sia per ridurre la latenza sia per rispettare meglio le policy dei provider, in particolare la Fair Use Policy di `PokéAPI`
+- Il TTL della cache sara' di `24 ore`, configurabile tramite variabile d'ambiente
 - La soluzione finale non usera' `Redis`; la cache restera' locale al processo applicativo
 - `TranslationService` usera' una strategia interna per selezionare il traduttore da applicare in base al contesto del Pokemon
 - Per non legare troppo l'interfaccia alle sole regole attuali, il `TranslationService` ricevera' un input di contesto applicativo modellato come `TranslationContext`, che includa almeno descrizione, habitat e `isLegendary`, lasciando spazio a future estensioni senza cambiare il contratto del servizio
@@ -70,7 +75,7 @@ type TranslationContext = {
 ```
 - Per limitare l'impatto sul provider di traduzione introdurremo un controllo outbound in memoria che impedisca di superare il limite documentato di `5` richieste al minuto verso `FunTranslations`
 - Non introdurremo nel POC un rate limit generale sulla nostra API
-- Se i dati richiesti non fossero in cache e non potessero essere richiesti a `PokéAPI`, la nostra API rispondera' con `429`
+- Se i dati richiesti non fossero in cache e non potessero essere richiesti a `PokéAPI` per esaurimento del budget outbound, la nostra API rispondera' con `429`
 
 ### Error handling e fallback
 
@@ -84,13 +89,34 @@ type TranslationContext = {
 
 ### Testing
 
-- Copriremo almeno i casi in cui i provider esterni rispondono con `429 Too Many Requests`
+**Selezione e normalizzazione della descrizione**
+- Verificheremo che venga selezionato il primo elemento in inglese dell'array `flavor_text_entries`; se sono presenti piu' voci in inglese, viene usata la prima
+- Verificheremo che in assenza di voci in inglese la descrizione sia trattata come assente: `description = null` sull'endpoint base, `translationStatus = description_missing` sull'endpoint tradotto
+- Verificheremo che la normalizzazione rimuova i caratteri di controllo (`\n`, `\f`, `\r`) e collassi gli spazi multipli in un singolo spazio
+
+**Gestione degli errori dei provider esterni**
+- Verificheremo che un `404` da `PokéAPI` produca un `404` dalla nostra API
+- Verificheremo che un `429` da `PokéAPI`, in assenza di dato disponibile in cache, produca un `429` dalla nostra API
+- Verificheremo che un errore inatteso da `PokéAPI` (es. `500`, timeout) produca un `503` dalla nostra API
 - Verificheremo che un `429` da `FunTranslations` produca fallback alla descrizione standard con `translationStatus = temporarily_unavailable`
-- Verificheremo che un `429` da `PokéAPI`, in assenza di dato disponibile in cache, produca a sua volta una risposta `429` dalla nostra API, perche' in quel caso non esiste un fallback informativo equivalente
-- Verificheremo il flusso della descrizione tradotta rispetto allo stato in cache: se la descrizione e' gia' `translated` non verra' richiesta una nuova traduzione; se e' `temporarily_unavailable` e non c'e' budget disponibile verso `FunTranslations`, verra' restituito il testo standard gia' presente; se invece il budget e' disponibile, la traduzione verra' richiesta, la cache aggiornata e la nuova descrizione restituita
-- Verificheremo che il `PokemonQueryService`, in quanto facade del caso d'uso, sia l'unico punto a orchestrare lettura cache, chiamate ai provider e aggiornamento dello stato finale della descrizione, evitando duplicazioni di responsabilita' in piu' componenti
-- Verificheremo che il `TranslationService` selezioni correttamente la strategia di traduzione a partire dal contesto ricevuto
+- Verificheremo che un errore inatteso da `FunTranslations` (es. `500`, timeout) produca anch'esso fallback con `translationStatus = temporarily_unavailable`
+
+**Flusso della cache**
+- Verificheremo che quando la cache contiene stato `not_translated`, l'endpoint tradotto tenti la traduzione, aggiorni la cache e restituisca `translationStatus = translated`
+- Verificheremo che quando la cache contiene stato `not_translated` e il budget outbound e' esaurito, la risposta usi la descrizione standard con `translationStatus = temporarily_unavailable`
+- Verificheremo che quando la cache contiene stato `translated`, l'endpoint tradotto non chiami `FunTranslations` e restituisca il testo gia' presente
+- Verificheremo che quando la cache contiene stato `temporarily_unavailable` e il budget outbound e' disponibile, la traduzione venga ritentata, la cache aggiornata e la nuova descrizione restituita
+- Verificheremo che quando la cache contiene stato `temporarily_unavailable` e il budget e' esaurito, venga restituito il testo standard gia' presente senza nuove chiamate al provider
+
+**Responsabilita' dei componenti**
+- Verificheremo che il `PokemonQueryService`, in quanto facade del caso d'uso, sia l'unico punto a orchestrare lettura cache, chiamate ai provider e aggiornamento dello stato finale della descrizione
+- Verificheremo che il `TranslationService` selezioni correttamente la strategia di traduzione (`Yoda` o `Shakespeare`) a partire dal contesto ricevuto
 - Verificheremo che il `PokemonCacheService` resti il solo punto di accesso tecnico alla cache applicativa
+
+### Stack e framework
+
+- Il framework applicativo sara' `NestJS`, che offre struttura chiara, validazione integrata e supporto nativo a `OpenAPI`/`Swagger` per la documentazione degli endpoint
+- Il framework di test sara' `Jest`, incluso di default in `NestJS` senza configurazione aggiuntiva
 
 ### Esecuzione locale e packaging
 
