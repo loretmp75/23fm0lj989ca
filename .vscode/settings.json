@@ -1,0 +1,4 @@
+{
+  "jest.rootPath": ".",
+  "jest.jestCommandLine": "npx jest --config ./jest.full.config.js"
+}

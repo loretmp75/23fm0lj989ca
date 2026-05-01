@@ -1,5 +1,10 @@
 import { RateLimitExceededError } from './rate-limit-exceeded.error';
-import { RateLimitControl, RateLimitProviderName, RateLimitReservation } from './rate-limit-control';
+import {
+  RateLimitControl,
+  RateLimitCooldownRegistration,
+  RateLimitProviderName,
+  RateLimitReservation,
+} from './rate-limit-control';
 
 // Provider policies define how many reservations can be granted inside a time window.
 // In this implementation, `windowMs` is evaluated as a rolling window over past reservations.
@@ -17,8 +22,10 @@ type SimpleRateLimitControlOptions = {
 };
 
 export class SimpleRateLimitControl implements RateLimitControl {
+  private static readonly maxProviderLength = 100;
   private readonly providers: Record<RateLimitProviderName, ProviderPolicy>;
   private readonly reservationsByProvider = new Map<RateLimitProviderName, number[]>();
+  private readonly cooldownsByProvider = new Map<RateLimitProviderName, number>();
   private readonly now: () => number;
 
   /**
@@ -38,6 +45,8 @@ export class SimpleRateLimitControl implements RateLimitControl {
   }
 
   async reserve(reservation: RateLimitReservation): Promise<void> {
+    this.assertProviderName(reservation.provider);
+
     const policy = this.providers[reservation.provider];
 
     if (!policy) {
@@ -47,6 +56,16 @@ export class SimpleRateLimitControl implements RateLimitControl {
     }
 
     const currentTime = this.now();
+    const cooldownUntil = this.cooldownsByProvider.get(reservation.provider);
+
+    if (cooldownUntil && currentTime < cooldownUntil) {
+      throw new RateLimitExceededError(reservation.provider);
+    }
+
+    if (cooldownUntil && currentTime >= cooldownUntil) {
+      this.cooldownsByProvider.delete(reservation.provider);
+    }
+
     const windowStart = currentTime - policy.windowMs;
     const reservations = this.reservationsByProvider.get(reservation.provider) ?? [];
     const reservationsInWindow = reservations.filter(
@@ -59,5 +78,35 @@ export class SimpleRateLimitControl implements RateLimitControl {
 
     reservationsInWindow.push(currentTime);
     this.reservationsByProvider.set(reservation.provider, reservationsInWindow);
+  }
+
+  async registerCooldown(cooldown: RateLimitCooldownRegistration): Promise<void> {
+    this.assertProviderName(cooldown.provider);
+
+    if (!Number.isInteger(cooldown.retryAfterSeconds) || cooldown.retryAfterSeconds <= 0) {
+      throw new Error('retryAfterSeconds must be a positive integer');
+    }
+
+    const policy = this.providers[cooldown.provider];
+
+    if (!policy) {
+      throw new Error(
+        `Rate limit policy not configured for provider "${cooldown.provider}"`,
+      );
+    }
+
+    const cooldownUntil = this.now() + cooldown.retryAfterSeconds * 1_000;
+
+    this.cooldownsByProvider.set(cooldown.provider, cooldownUntil);
+  }
+
+  private assertProviderName(provider: string): void {
+    if (
+      typeof provider !== 'string' ||
+      provider.trim().length === 0 ||
+      provider.length > SimpleRateLimitControl.maxProviderLength
+    ) {
+      throw new Error('Provider must be a non-empty string up to 100 characters long');
+    }
   }
 }
