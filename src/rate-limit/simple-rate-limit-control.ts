@@ -7,9 +7,12 @@ import {
 } from './rate-limit-control';
 
 // Provider policies define how many reservations can be granted inside a time window.
-// In this implementation, `windowMs` is evaluated as a rolling window over past reservations.
-// The `RateLimitControl` interface stays agnostic about that strategy, so a different
+// In this implementation, each reservation represents one real outbound call.
+// `windowMs` is evaluated as a rolling window over past reservations. The
+// `RateLimitControl` interface stays agnostic about that strategy, so a different
 // implementation could enforce the same contract with a different algorithm or backing store.
+// TODO: If future flows need multi-step reservations with partial refund semantics,
+// introduce an explicit reservation token instead of overloading this simple contract.
 type ProviderPolicy = {
   limit: number;
   windowMs: number;
@@ -30,6 +33,7 @@ export class SimpleRateLimitControl implements RateLimitControl {
 
   /**
    * Creates an in-memory rate limit control with fixed provider policies.
+   * Each successful `reserve` call grants capacity for a single outbound request.
    *
    * @example
    * const control = new SimpleRateLimitControl({

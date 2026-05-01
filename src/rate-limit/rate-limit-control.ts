@@ -1,6 +1,8 @@
 export type RateLimitProviderName = string;
 
 export type RateLimitReservation = {
+  // A reservation represents one real outbound call to a provider.
+  // Multi-call application flows must reserve separately before each call.
   provider: RateLimitProviderName;
 };
 
@@ -16,7 +18,9 @@ export interface RateLimitControl {
    * Reserves outbound capacity for a configured provider.
    *
    * `provider` must be a non-empty string no longer than 100 characters and
-   * must match a configured provider policy.
+   * must match a configured provider policy. One reservation maps to one
+   * outbound HTTP call. If an application flow needs multiple sequential
+   * provider calls, it must reserve capacity again before each call.
    */
   reserve(reservation: RateLimitReservation): Promise<void>;
 
