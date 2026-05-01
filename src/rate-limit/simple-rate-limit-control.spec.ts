@@ -110,6 +110,23 @@ describe('SimpleRateLimitControl', () => {
       await expect(control.reserve({ provider: 'pokeapi' })).resolves.toBeUndefined();
     });
 
+    it('uses Date.now when no custom clock is provided', async () => {
+      control = new SimpleRateLimitControl({
+        providers: {
+          pokeapi: {
+            limit: 1,
+            windowMs: 60_000,
+          },
+        },
+      });
+
+      await expect(control.reserve({ provider: 'pokeapi' })).resolves.toBeUndefined();
+
+      await expect(control.reserve({ provider: 'pokeapi' })).rejects.toBeInstanceOf(
+        RateLimitExceededError,
+      );
+    });
+
     it('rejects when the provider is not configured', async () => {
       control = new SimpleRateLimitControl({
         providers: {
