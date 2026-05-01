@@ -136,6 +136,25 @@ describe('PokeApiClient', () => {
     );
   });
 
+  it('maps a missing species url to PokeApiUnavailableError without starting the second call', async () => {
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        name: 'mewtwo',
+        species: {
+          name: 'mewtwo',
+        },
+      }),
+    } as Response);
+
+    await expect(client.fetchPokemon({ name: 'mewtwo' })).rejects.toBeInstanceOf(
+      PokeApiUnavailableError,
+    );
+
+    expect(rateLimitControl.reserve).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it('returns the normalized pokemon information derived from the two payloads', async () => {
     fetchMock
       .mockResolvedValueOnce({
@@ -172,6 +191,44 @@ describe('PokeApiClient', () => {
       description:
         'It was created by a scientist after years of horrific gene splicing and DNA engineering experiments.',
       habitat: 'rare',
+      isLegendary: true,
+    });
+  });
+
+  it('returns null habitat when the species payload omits habitat', async () => {
+    fetchMock
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          name: 'mewtwo',
+          species: {
+            name: 'mewtwo',
+            url: 'https://pokeapi.co/api/v2/pokemon-species/150/',
+          },
+        }),
+      } as Response)
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          habitat: null,
+          is_legendary: true,
+          flavor_text_entries: [
+            {
+              flavor_text:
+                'It was created by\na scientist after\nyears of horrific\fgene splicing and\nDNA engineering\nexperiments.',
+              language: {
+                name: 'en',
+              },
+            },
+          ],
+        }),
+      } as Response);
+
+    await expect(client.fetchPokemon({ name: 'mewtwo' })).resolves.toEqual({
+      name: 'mewtwo',
+      description:
+        'It was created by a scientist after years of horrific gene splicing and DNA engineering experiments.',
+      habitat: null,
       isLegendary: true,
     });
   });
@@ -314,6 +371,17 @@ describe('PokeApiClient', () => {
     );
 
     expect(rateLimitControl.registerCooldown).not.toHaveBeenCalled();
+  });
+
+  it('maps a non-404 and non-429 unsuccessful pokemon response to PokeApiUnavailableError', async () => {
+    fetchMock.mockResolvedValueOnce({
+      ok: false,
+      status: 500,
+    } as Response);
+
+    await expect(client.fetchPokemon({ name: 'mewtwo' })).rejects.toBeInstanceOf(
+      PokeApiUnavailableError,
+    );
   });
 
   it('maps network failures to PokeApiUnavailableError', async () => {
