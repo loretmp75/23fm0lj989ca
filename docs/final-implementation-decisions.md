@@ -109,7 +109,7 @@ The following diagram summarizes the shared pattern used for outbound calls to e
 
 ```mermaid
 flowchart LR
-    Request[Incoming request] --> Validation{Identifier matches [a-zA-Z0-9_-]{1,100} ?}
+    Request[Incoming request] --> Validation{Identifier valid?}
     Validation -- No --> BadRequest[Return 400 Bad Request]
     Validation -- Yes --> Caller[Caller component]
     Caller --> Provider[Provider-facing service]
