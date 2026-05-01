@@ -34,6 +34,10 @@ export class FunTranslationsClient {
   /**
    * Sends the requested text to the selected FunTranslations endpoint.
    *
+   * `text` must be a non-empty string. `translator` must be one of the
+   * supported `TranslatorType` values. Invalid input must fail before any
+   * outbound capacity is reserved or any HTTP request is attempted.
+   *
    * @throws {RateLimitExceededError}
    * Thrown when no local outbound capacity is available and the upstream call
    * is skipped entirely.

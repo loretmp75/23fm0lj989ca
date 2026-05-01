@@ -169,5 +169,153 @@ describe('SimpleRateLimitControl', () => {
 
       expect(rejection?.reason).toBeInstanceOf(RateLimitExceededError);
     });
+
+    it('rejects when provider is blank', async () => {
+      control = new SimpleRateLimitControl({
+        providers: {
+          pokeapi: {
+            limit: 1,
+            windowMs: 60_000,
+          },
+        },
+        now: () => 1_000,
+      });
+
+      await expect(control.reserve({ provider: '' })).rejects.toThrow(
+        'Provider must be a non-empty string up to 100 characters long',
+      );
+    });
+
+    it('rejects when provider exceeds 100 characters', async () => {
+      control = new SimpleRateLimitControl({
+        providers: {
+          pokeapi: {
+            limit: 1,
+            windowMs: 60_000,
+          },
+        },
+        now: () => 1_000,
+      });
+
+      await expect(control.reserve({ provider: 'p'.repeat(101) })).rejects.toThrow(
+        'Provider must be a non-empty string up to 100 characters long',
+      );
+    });
+  });
+
+  describe('registerCooldown', () => {
+    it('rejects reserve calls while a provider cooldown is active', async () => {
+      let now = 1_000;
+
+      control = new SimpleRateLimitControl({
+        providers: {
+          funtranslations: {
+            limit: 5,
+            windowMs: 60_000,
+          },
+        },
+        now: () => now,
+      });
+
+      await control.registerCooldown({
+        provider: 'funtranslations',
+        retryAfterSeconds: 30,
+      });
+
+      await expect(control.reserve({ provider: 'funtranslations' })).rejects.toBeInstanceOf(
+        RateLimitExceededError,
+      );
+
+      now = 31_001;
+
+      await expect(control.reserve({ provider: 'funtranslations' })).resolves.toBeUndefined();
+    });
+
+    it('keeps provider cooldowns isolated from other providers', async () => {
+      control = new SimpleRateLimitControl({
+        providers: {
+          funtranslations: {
+            limit: 5,
+            windowMs: 60_000,
+          },
+          pokeapi: {
+            limit: 5,
+            windowMs: 60_000,
+          },
+        },
+        now: () => 1_000,
+      });
+
+      await control.registerCooldown({
+        provider: 'funtranslations',
+        retryAfterSeconds: 30,
+      });
+
+      await expect(control.reserve({ provider: 'pokeapi' })).resolves.toBeUndefined();
+    });
+
+    it('rejects when cooldown provider is not configured', async () => {
+      control = new SimpleRateLimitControl({
+        providers: {
+          pokeapi: {
+            limit: 5,
+            windowMs: 60_000,
+          },
+        },
+        now: () => 1_000,
+      });
+
+      await expect(
+        control.registerCooldown({
+          provider: 'funtranslations',
+          retryAfterSeconds: 30,
+        }),
+      ).rejects.toThrow('Rate limit policy not configured for provider "funtranslations"');
+    });
+
+    it('rejects when cooldown provider is blank', async () => {
+      control = new SimpleRateLimitControl({
+        providers: {
+          pokeapi: {
+            limit: 5,
+            windowMs: 60_000,
+          },
+        },
+        now: () => 1_000,
+      });
+
+      await expect(
+        control.registerCooldown({
+          provider: '',
+          retryAfterSeconds: 30,
+        }),
+      ).rejects.toThrow('Provider must be a non-empty string up to 100 characters long');
+    });
+
+    it('rejects when retryAfterSeconds is not a positive integer', async () => {
+      control = new SimpleRateLimitControl({
+        providers: {
+          funtranslations: {
+            limit: 5,
+            windowMs: 60_000,
+          },
+        },
+        now: () => 1_000,
+      });
+
+      await expect(
+        control.registerCooldown({
+          provider: 'funtranslations',
+          retryAfterSeconds: 0,
+        }),
+      ).rejects.toThrow('retryAfterSeconds must be a positive integer');
+
+      await expect(
+        control.registerCooldown({
+          provider: 'funtranslations',
+          retryAfterSeconds: 2.5,
+        }),
+      ).rejects.toThrow('retryAfterSeconds must be a positive integer');
+    });
   });
 });

@@ -1,5 +1,10 @@
 import { RateLimitExceededError } from './rate-limit-exceeded.error';
-import { RateLimitControl, RateLimitProviderName, RateLimitReservation } from './rate-limit-control';
+import {
+  RateLimitControl,
+  RateLimitCooldownRegistration,
+  RateLimitProviderName,
+  RateLimitReservation,
+} from './rate-limit-control';
 
 // Provider policies define how many reservations can be granted inside a time window.
 // In this implementation, `windowMs` is evaluated as a rolling window over past reservations.
@@ -59,5 +64,9 @@ export class SimpleRateLimitControl implements RateLimitControl {
 
     reservationsInWindow.push(currentTime);
     this.reservationsByProvider.set(reservation.provider, reservationsInWindow);
+  }
+
+  async registerCooldown(_cooldown: RateLimitCooldownRegistration): Promise<void> {
+    throw new Error('Not implemented yet');
   }
 }

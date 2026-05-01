@@ -12,6 +12,7 @@ describe('FunTranslationsClient', () => {
 
   beforeEach(() => {
     rateLimitControl = {
+      registerCooldown: jest.fn().mockResolvedValue(undefined),
       reserve: jest.fn().mockResolvedValue(undefined),
     };
     fetchMock = jest.fn();
@@ -97,6 +98,13 @@ describe('FunTranslationsClient', () => {
     fetchMock.mockResolvedValue({
       ok: false,
       status: 429,
+      json: async () => ({
+        error: {
+          code: 429,
+          message: 'Rate limit exceeded',
+        },
+        retry_after: 3542,
+      }),
     });
 
     await expect(
@@ -105,6 +113,11 @@ describe('FunTranslationsClient', () => {
         translator: TranslatorType.Yoda,
       }),
     ).rejects.toBeInstanceOf(FunTranslationsRateLimitedError);
+
+    expect(rateLimitControl.registerCooldown).toHaveBeenCalledWith({
+      provider: 'funtranslations',
+      retryAfterSeconds: 3542,
+    });
   });
 
   it('maps unexpected upstream failures to FunTranslationsUnavailableError', async () => {
@@ -130,5 +143,29 @@ describe('FunTranslationsClient', () => {
         translator: TranslatorType.Yoda,
       }),
     ).rejects.toBeInstanceOf(FunTranslationsUnavailableError);
+  });
+
+  it('rejects when text is blank', async () => {
+    await expect(
+      client.translate({
+        text: '   ',
+        translator: TranslatorType.Yoda,
+      }),
+    ).rejects.toThrow('Text must be a non-empty string');
+
+    expect(rateLimitControl.reserve).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('rejects when translator is not supported', async () => {
+    await expect(
+      client.translate({
+        text: 'You still have much to learn.',
+        translator: 'pirate' as TranslatorType,
+      }),
+    ).rejects.toThrow('Translator must be one of: yoda, shakespeare');
+
+    expect(rateLimitControl.reserve).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
