@@ -46,6 +46,10 @@ Each unit of work follows three phases in strict order.
 - If the developer rejects the proposal in RED, the AI revises the proposal and stops again.
 - If the developer rejects test code in RED, the AI revises the tests and stops again. No implementation is written.
 - If the developer rejects implementation in GREEN, the AI revises and stops again. No new tests are written unless a gap is found.
+- In RED, tests should fail because the expected behavior is not implemented yet, not because of avoidable compilation errors.
+- In RED, minimal contract scaffolding is allowed when needed to keep tests compilable.
+- Allowed RED scaffolding includes signatures, enums, interfaces, error types, and explicit placeholders such as `throw new Error('Not implemented yet')`.
+- RED scaffolding must not contain business behavior; it exists only to keep the failure focused on logic rather than compilation.
 
 ## Unit of work
 
