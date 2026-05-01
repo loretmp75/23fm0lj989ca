@@ -22,6 +22,10 @@ describe('Healthcheck (e2e)', () => {
     await app.close();
   });
 
+  it('returns 404 for GET / because the root endpoint is not exposed', async () => {
+    await request(app.getHttpServer()).get('/').expect(404);
+  });
+
   it('returns 200 and the minimum health payload for GET /health', async () => {
     await request(app.getHttpServer())
       .get('/health')
