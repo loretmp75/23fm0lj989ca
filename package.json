@@ -10,7 +10,10 @@
     "build": "tsc -p tsconfig.build.json",
     "test": "npm run test:unit && npm run test:e2e",
     "test:unit": "jest --config ./jest.unit.config.js --passWithNoTests",
+    "test:unit:coverage": "jest --config ./jest.unit.config.js --coverage --passWithNoTests",
     "test:e2e": "jest --config ./jest.e2e.config.js",
+    "test:e2e:coverage": "jest --config ./jest.e2e.config.js --coverage",
+    "test:coverage": "npm run test:unit:coverage && npm run test:e2e:coverage",
     "start": "node dist/main.js",
     "start:dev": "ts-node -r tsconfig-paths/register src/main.ts"
   },
