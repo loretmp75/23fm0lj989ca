@@ -54,7 +54,6 @@ export class SimpleRateLimitControl implements RateLimitControl {
     );
 
     if (reservationsInWindow.length >= policy.limit) {
-      this.reservationsByProvider.set(reservation.provider, reservationsInWindow);
       throw new RateLimitExceededError(reservation.provider);
     }
 
