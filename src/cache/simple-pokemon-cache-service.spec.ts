@@ -8,7 +8,7 @@ describe('SimplePokemonCacheService', () => {
   describe('get', () => {
     it('returns null when the key does not exist', async () => {
       cache = new SimplePokemonCacheService({
-        ttlMs: 60_000,
+        ttlSeconds: 60,
         now: () => 1_000,
       });
 
@@ -17,7 +17,7 @@ describe('SimplePokemonCacheService', () => {
 
     it('returns the stored value when the key exists and the entry is not expired', async () => {
       cache = new SimplePokemonCacheService({
-        ttlMs: 60_000,
+        ttlSeconds: 60,
         now: () => 1_000,
       });
 
@@ -36,7 +36,7 @@ describe('SimplePokemonCacheService', () => {
       let now = 1_000;
 
       cache = new SimplePokemonCacheService({
-        ttlMs: 10_000,
+        ttlSeconds: 10,
         now: () => now,
       });
 
@@ -53,7 +53,7 @@ describe('SimplePokemonCacheService', () => {
       let now = 1_000;
 
       cache = new SimplePokemonCacheService({
-        ttlMs: 10_000,
+        ttlSeconds: 10,
         now: () => now,
       });
 
@@ -72,7 +72,7 @@ describe('SimplePokemonCacheService', () => {
 
     it('rejects when key is an empty string', async () => {
       cache = new SimplePokemonCacheService({
-        ttlMs: 60_000,
+        ttlSeconds: 60,
         now: () => 1_000,
       });
 
@@ -83,7 +83,7 @@ describe('SimplePokemonCacheService', () => {
 
     it('rejects when key contains only whitespace', async () => {
       cache = new SimplePokemonCacheService({
-        ttlMs: 60_000,
+        ttlSeconds: 60,
         now: () => 1_000,
       });
 
@@ -96,7 +96,7 @@ describe('SimplePokemonCacheService', () => {
   describe('set', () => {
     it('stores and retrieves string values', async () => {
       cache = new SimplePokemonCacheService({
-        ttlMs: 60_000,
+        ttlSeconds: 60,
         now: () => 1_000,
       });
 
@@ -109,7 +109,7 @@ describe('SimplePokemonCacheService', () => {
 
     it('overwrites the previous value for the same key', async () => {
       cache = new SimplePokemonCacheService({
-        ttlMs: 60_000,
+        ttlSeconds: 60,
         now: () => 1_000,
       });
 
@@ -129,7 +129,7 @@ describe('SimplePokemonCacheService', () => {
 
     it('stores and retrieves object values', async () => {
       cache = new SimplePokemonCacheService({
-        ttlMs: 60_000,
+        ttlSeconds: 60,
         now: () => 1_000,
       });
 
@@ -144,9 +144,28 @@ describe('SimplePokemonCacheService', () => {
       await expect(cache.get<typeof entry>('pokemon:mewtwo')).resolves.toEqual(entry);
     });
 
+    it('uses the entry ttl override expressed in seconds when provided', async () => {
+      let now = 1_000;
+
+      cache = new SimplePokemonCacheService({
+        ttlSeconds: 60,
+        now: () => now,
+      });
+
+      await cache.set('pokemon:mewtwo', { name: 'mewtwo' }, { ttlSeconds: 1 });
+
+      now = 1_999;
+
+      await expect(cache.get('pokemon:mewtwo')).resolves.toEqual({ name: 'mewtwo' });
+
+      now = 2_001;
+
+      await expect(cache.get('pokemon:mewtwo')).resolves.toBeNull();
+    });
+
     it('evicts the oldest entry when adding a new key beyond maxEntries', async () => {
       cache = new SimplePokemonCacheService({
-        ttlMs: 60_000,
+        ttlSeconds: 60,
         maxEntries: 2,
         now: () => 1_000,
       });
@@ -162,7 +181,7 @@ describe('SimplePokemonCacheService', () => {
 
     it('does not evict another entry when overwriting an existing key at maxEntries', async () => {
       cache = new SimplePokemonCacheService({
-        ttlMs: 60_000,
+        ttlSeconds: 60,
         maxEntries: 2,
         now: () => 1_000,
       });
@@ -179,7 +198,7 @@ describe('SimplePokemonCacheService', () => {
 
     it('uses 1000 as the default maxEntries limit', async () => {
       cache = new SimplePokemonCacheService({
-        ttlMs: 60_000,
+        ttlSeconds: 60,
         now: () => 1_000,
       });
 
@@ -196,7 +215,7 @@ describe('SimplePokemonCacheService', () => {
 
     it('rejects when key is an empty string', async () => {
       cache = new SimplePokemonCacheService({
-        ttlMs: 60_000,
+        ttlSeconds: 60,
         now: () => 1_000,
       });
 
@@ -207,13 +226,46 @@ describe('SimplePokemonCacheService', () => {
 
     it('rejects when key contains only whitespace', async () => {
       cache = new SimplePokemonCacheService({
-        ttlMs: 60_000,
+        ttlSeconds: 60,
         now: () => 1_000,
       });
 
       await expect(cache.set('   ', 'value')).rejects.toThrow(
         'Cache key must be a non-empty string when provided',
       );
+    });
+
+    it('rejects when ttlSeconds is zero', async () => {
+      cache = new SimplePokemonCacheService({
+        ttlSeconds: 60,
+        now: () => 1_000,
+      });
+
+      await expect(
+        cache.set('pokemon:mewtwo', { name: 'mewtwo' }, { ttlSeconds: 0 }),
+      ).rejects.toThrow('ttlSeconds must be a positive integer when provided');
+    });
+
+    it('rejects when ttlSeconds is negative', async () => {
+      cache = new SimplePokemonCacheService({
+        ttlSeconds: 60,
+        now: () => 1_000,
+      });
+
+      await expect(
+        cache.set('pokemon:mewtwo', { name: 'mewtwo' }, { ttlSeconds: -1 }),
+      ).rejects.toThrow('ttlSeconds must be a positive integer when provided');
+    });
+
+    it('rejects when ttlSeconds is not an integer', async () => {
+      cache = new SimplePokemonCacheService({
+        ttlSeconds: 60,
+        now: () => 1_000,
+      });
+
+      await expect(
+        cache.set('pokemon:mewtwo', { name: 'mewtwo' }, { ttlSeconds: 1.5 }),
+      ).rejects.toThrow('ttlSeconds must be a positive integer when provided');
     });
   });
 });
