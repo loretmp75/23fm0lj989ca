@@ -13,8 +13,99 @@ This document defines project-level coding conventions that complement the TDD w
 ## Comments
 
 - Write comments only when they add context that is not obvious from the code itself.
+- Use comments to explain why a choice was made, what constraint is being respected, or what risk is being avoided.
+- Comment non-obvious tradeoffs, assumptions, invariants, and workarounds.
 - Do not write comments that restate the code.
-- Prefer clear naming and small functions over explanatory comments.
+- Prefer clear naming, small functions, and simple control flow over explanatory comments.
+- Keep comments short, concrete, and specific to this codebase.
+- When leaving a TODO or FIXME, make it actionable and precise.
+
+### Examples
+
+Good:
+
+```ts
+// PokeAPI can return multiple English flavor texts for the same species.
+// We keep the first matching entry to make the response deterministic.
+const englishFlavorText = flavorTextEntries.find(
+  (entry) => entry.language.name === 'en',
+);
+```
+
+```ts
+// This mapping stays local to the controller to keep the flow explicit
+// until a second endpoint needs the same response shape.
+return {
+  name: pokemon.name,
+  description,
+};
+```
+
+```ts
+// The upstream API may omit habitat for some species.
+// We normalize missing values to null to keep the response schema stable.
+const habitat = species.habitat?.name ?? null;
+```
+
+```ts
+// Guard against partial upstream failures before building the public response.
+// Returning inconsistent data here would break the API contract.
+if (!pokemon || !species) {
+  throw new ServiceUnavailableException();
+}
+```
+
+```ts
+// TODO: Replace this in-memory cache with a shared store if the service
+// needs to keep cache consistency across multiple application instances.
+```
+
+Bad:
+
+```ts
+// Get the English flavor text
+const englishFlavorText = flavorTextEntries.find(
+  (entry) => entry.language.name === 'en',
+);
+```
+
+```ts
+// Return the response
+return {
+  status: 'ok',
+};
+```
+
+```ts
+// Check if pokemon exists
+if (!pokemon) {
+  throw new NotFoundException();
+}
+```
+
+```ts
+// Temporary fix
+const normalizedDescription = description.replace(/\s+/g, ' ').trim();
+```
+
+Better:
+
+```ts
+// PokeAPI flavor text often contains newlines and form-feed characters.
+// Normalize whitespace so the API returns readable single-line text.
+const normalizedDescription = description.replace(/\s+/g, ' ').trim();
+```
+
+```ts
+// TODO: improve this
+```
+
+Better:
+
+```ts
+// TODO: Move response normalization into a dedicated mapper if a second
+// endpoint needs the same transformation logic.
+```
 
 ## Logging
 
