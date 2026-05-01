@@ -10,7 +10,9 @@ import { TranslatorType } from './translator-type';
 
 describe('TranslationService', () => {
   let rateLimitControl: jest.Mocked<RateLimitControl>;
-  let funTranslationsClient: jest.Mocked<FunTranslationsClient>;
+  let funTranslationsClient: {
+    translate: jest.MockedFunction<FunTranslationsClient['translate']>;
+  };
   let service: TranslationService;
 
   beforeEach(() => {
@@ -23,9 +25,11 @@ describe('TranslationService', () => {
 
     funTranslationsClient = {
       translate: jest.fn<FunTranslationsClient['translate']>(),
-    } as jest.Mocked<FunTranslationsClient>;
+    };
 
-    service = new TranslationService(funTranslationsClient);
+    service = new TranslationService(
+      funTranslationsClient as unknown as FunTranslationsClient,
+    );
   });
 
   it('rejects when description is an empty string', async () => {
