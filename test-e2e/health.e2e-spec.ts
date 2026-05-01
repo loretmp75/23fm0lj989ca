@@ -3,6 +3,7 @@ import { Test } from '@nestjs/testing';
 import request from 'supertest';
 
 import { AppModule } from '../src/app.module';
+import { configureOpenApi } from '../src/openapi';
 
 describe('Healthcheck (e2e)', () => {
   let app: INestApplication;
@@ -13,6 +14,7 @@ describe('Healthcheck (e2e)', () => {
     }).compile();
 
     app = moduleRef.createNestApplication();
+    configureOpenApi(app);
     await app.init();
   });
 
@@ -25,5 +27,20 @@ describe('Healthcheck (e2e)', () => {
       .get('/health')
       .expect(200)
       .expect({ status: 'ok' });
+  });
+
+  it('documents GET /health in OpenAPI with a summary and a 200 response', async () => {
+    const response = await request(app.getHttpServer())
+      .get('/docs-json')
+      .expect(200);
+
+    expect(response.body.paths['/health'].get).toEqual(
+      expect.objectContaining({
+        summary: 'Returns the API health status',
+        responses: expect.objectContaining({
+          '200': expect.any(Object),
+        }),
+      }),
+    );
   });
 });
