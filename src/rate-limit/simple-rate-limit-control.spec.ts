@@ -1,3 +1,4 @@
+import { describe, expect, it } from '@jest/globals';
 import { RateLimitExceededError } from './rate-limit-exceeded.error';
 import { RateLimitControl } from './rate-limit-control';
 import { SimpleRateLimitControl } from './simple-rate-limit-control';

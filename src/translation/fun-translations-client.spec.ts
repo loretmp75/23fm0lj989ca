@@ -1,3 +1,4 @@
+import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { RateLimitExceededError } from '../rate-limit/rate-limit-exceeded.error';
 import { RateLimitControl } from '../rate-limit/rate-limit-control';
 import { RateLimitedProvider } from '../rate-limit/rate-limited-provider';
@@ -8,15 +9,17 @@ import { FunTranslationsUnavailableError } from './fun-translations-unavailable.
 
 describe('FunTranslationsClient', () => {
   let rateLimitControl: jest.Mocked<RateLimitControl>;
-  let fetchMock: jest.Mock;
+  let fetchMock: jest.MockedFunction<typeof fetch>;
   let client: FunTranslationsClient;
 
   beforeEach(() => {
     rateLimitControl = {
-      registerCooldown: jest.fn().mockResolvedValue(undefined),
-      reserve: jest.fn().mockResolvedValue(undefined),
+      registerCooldown: jest
+        .fn<RateLimitControl['registerCooldown']>()
+        .mockResolvedValue(undefined),
+      reserve: jest.fn<RateLimitControl['reserve']>().mockResolvedValue(undefined),
     };
-    fetchMock = jest.fn();
+    fetchMock = jest.fn<typeof fetch>();
 
     client = new FunTranslationsClient(rateLimitControl, {
       fetch: fetchMock as typeof fetch,
@@ -31,7 +34,7 @@ describe('FunTranslationsClient', () => {
           translated: 'Much to learn, you still have.',
         },
       }),
-    });
+    } as Response);
 
     await expect(
       client.translate({
@@ -61,7 +64,7 @@ describe('FunTranslationsClient', () => {
           translated: 'Thou still hast much to learn.',
         },
       }),
-    });
+    } as Response);
 
     await expect(
       client.translate({
@@ -108,7 +111,7 @@ describe('FunTranslationsClient', () => {
         },
         retry_after: 3542,
       }),
-    });
+    } as Response);
 
     await expect(
       client.translate({
@@ -138,7 +141,7 @@ describe('FunTranslationsClient', () => {
     fetchMock.mockResolvedValue({
       ok: false,
       status: 500,
-    });
+    } as Response);
 
     await expect(
       client.translate({
