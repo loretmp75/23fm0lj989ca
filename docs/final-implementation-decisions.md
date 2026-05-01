@@ -72,14 +72,16 @@ pokemons["mewtwo"] = {
 - The final solution will not use `Redis`; the cache will remain local to the application process
 - `TranslationService` will use an internal strategy to select the translator to apply based on Pokemon context
 - `TranslationService` will coordinate translation requests and will use `FunTranslationsClient` for the actual outbound translation call
+- `PokemonQueryService` will decide when a Pokemon description is absent and will return `translationStatus = description_missing` without calling `TranslationService`
 - `PokeApiClient` will remain responsible for outbound calls to `PokéAPI`
 - `FunTranslationsClient` will remain responsible for outbound calls to `FunTranslations`
 - To avoid tying the interface too tightly to the current rules only, `TranslationService` will receive an application context object modeled as `TranslationContext`, including at least description, habitat, and `isLegendary`, while leaving room for future extensions without changing the service contract
+- Because `PokemonQueryService` is responsible for deciding whether a translation attempt should happen, `TranslationService` will accept only contexts with a present, non-empty description
 - A possible representation of the context is the following:
 
 ```ts
 type TranslationContext = {
-  description: string | null;
+  description: string;
   habitat: string | null;
   isLegendary: boolean;
 };

@@ -17,7 +17,8 @@
 
 2. Build `TranslationService`.
    Keep translator selection and translation fallback isolated here.
-   Cover `Yoda` vs `Shakespeare`, `description_missing`, and `temporarily_unavailable`.
+   Cover `Yoda` vs `Shakespeare` and `temporarily_unavailable`.
+   Keep `description_missing` handling in `PokemonQueryService`, which decides whether translation should be attempted at all.
 
 3. Build `PokemonCacheService`.
    Keep cache access isolated behind one service.
