@@ -126,6 +126,70 @@ describe('FunTranslationsClient', () => {
     });
   });
 
+  it('does not register a cooldown when a 429 response has no retry_after value', async () => {
+    fetchMock.mockResolvedValue({
+      ok: false,
+      status: 429,
+      json: async () => ({
+        error: {
+          code: 429,
+          message: 'Rate limit exceeded',
+        },
+      }),
+    } as Response);
+
+    await expect(
+      client.translate({
+        text: 'You still have much to learn.',
+        translator: TranslatorType.Yoda,
+      }),
+    ).rejects.toBeInstanceOf(FunTranslationsRateLimitedError);
+
+    expect(rateLimitControl.registerCooldown).not.toHaveBeenCalled();
+  });
+
+  it('does not register a cooldown when a 429 response has an invalid retry_after value', async () => {
+    fetchMock.mockResolvedValue({
+      ok: false,
+      status: 429,
+      json: async () => ({
+        error: {
+          code: 429,
+          message: 'Rate limit exceeded',
+        },
+        retry_after: 0,
+      }),
+    } as Response);
+
+    await expect(
+      client.translate({
+        text: 'You still have much to learn.',
+        translator: TranslatorType.Yoda,
+      }),
+    ).rejects.toBeInstanceOf(FunTranslationsRateLimitedError);
+
+    expect(rateLimitControl.registerCooldown).not.toHaveBeenCalled();
+  });
+
+  it('does not register a cooldown when the 429 response body cannot be parsed', async () => {
+    fetchMock.mockResolvedValue({
+      ok: false,
+      status: 429,
+      json: async () => {
+        throw new Error('invalid json');
+      },
+    } as Response);
+
+    await expect(
+      client.translate({
+        text: 'You still have much to learn.',
+        translator: TranslatorType.Yoda,
+      }),
+    ).rejects.toBeInstanceOf(FunTranslationsRateLimitedError);
+
+    expect(rateLimitControl.registerCooldown).not.toHaveBeenCalled();
+  });
+
   it('maps unexpected upstream failures to FunTranslationsUnavailableError', async () => {
     fetchMock.mockRejectedValue(new Error('socket hang up'));
 
