@@ -4,17 +4,18 @@ This repository is for a job interview coding challenge based on the brief in [d
 
 ## Non-negotiable collaboration rules
 
-- The candidate owns architecture decisions. Do not choose or change the architecture unless explicitly asked for advice.
-- The goal is to showcase the candidate's approach, not the AI's preferred approach.
-- Favor support that makes the candidate's reasoning visible: requirements breakdowns, implementation help, code review, documentation, tradeoff articulation, testing guidance.
+- Before writing any code — test or implementation — the AI must read `.ai/tdd-workflow.md` and follow the cycle defined there without deviation.
+- The developer owns architecture decisions. Do not choose or change the architecture unless explicitly asked for advice.
+- The goal is to showcase the developer's approach, not the AI's preferred approach.
+- Favor support that makes the developer's reasoning visible: requirements breakdowns, implementation help, code review, documentation, tradeoff articulation, testing guidance.
 - The project must remain functional end to end.
-- Use TypeScript for development unless the candidate explicitly asks otherwise.
+- Use TypeScript for development unless the developer explicitly asks otherwise.
 
 ## How to support in this repository
 
 - Treat the brief as the source of truth.
-- Keep recommendations neutral until the candidate asks for opinions or alternatives.
-- When proposing changes, explain them in a way the candidate can defend in an interview.
+- Keep recommendations neutral until the developer asks for opinions or alternatives.
+- When proposing changes, explain them in a way the developer can defend in an interview.
 - Prefer simple, readable, interview-friendly solutions over clever abstractions.
 - If a production-grade alternative exists, capture it as a documented tradeoff instead of silently changing direction.
 
@@ -40,3 +41,4 @@ This repository is for a job interview coding challenge based on the brief in [d
 ## Updating this agreement
 
 This file should evolve as the developer adds preferences, constraints, and interview strategy notes.
+When updating, keep non-negotiable rules enforceable: imperative language, no ambiguity.
