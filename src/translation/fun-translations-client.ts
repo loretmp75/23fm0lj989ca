@@ -1,4 +1,5 @@
 import { RateLimitControl } from '../rate-limit/rate-limit-control';
+import { RateLimitedProvider } from '../rate-limit/rate-limited-provider';
 import { FunTranslationsRateLimitedError } from './fun-translations-rate-limited.error';
 import { FunTranslationsUnavailableError } from './fun-translations-unavailable.error';
 import { TranslatorType } from './translator-type';
@@ -50,8 +51,10 @@ export class FunTranslationsClient {
    * unexpected non-429 failure.
    */
   async translate(request: FunTranslationsRequest): Promise<FunTranslationsResult> {
+    this.assertRequest(request);
+
     await this.rateLimitControl.reserve({
-      provider: 'funtranslations',
+      provider: RateLimitedProvider.FunTranslations,
     });
 
     const fetchFn = this.options.fetch ?? fetch;
@@ -72,6 +75,15 @@ export class FunTranslationsClient {
       );
 
       if (response.status === 429) {
+        const retryAfterSeconds = await this.readRetryAfterSeconds(response);
+
+        if (retryAfterSeconds !== null) {
+          await this.rateLimitControl.registerCooldown({
+            provider: RateLimitedProvider.FunTranslations,
+            retryAfterSeconds,
+          });
+        }
+
         throw new FunTranslationsRateLimitedError();
       }
 
@@ -106,6 +118,41 @@ export class FunTranslationsClient {
         return 'yoda';
       case TranslatorType.Shakespeare:
         return 'shakespeare';
+    }
+
+    throw new Error('Translator must be one of: yoda, shakespeare');
+  }
+
+  private assertRequest(request: FunTranslationsRequest): void {
+    if (typeof request.text !== 'string' || request.text.trim().length === 0) {
+      throw new Error('Text must be a non-empty string');
+    }
+
+    if (
+      request.translator !== TranslatorType.Yoda &&
+      request.translator !== TranslatorType.Shakespeare
+    ) {
+      throw new Error('Translator must be one of: yoda, shakespeare');
+    }
+  }
+
+  private async readRetryAfterSeconds(response: Response): Promise<number | null> {
+    try {
+      const payload = (await response.json()) as {
+        retry_after?: unknown;
+      };
+
+      if (
+        typeof payload.retry_after === 'number' &&
+        Number.isInteger(payload.retry_after) &&
+        payload.retry_after > 0
+      ) {
+        return payload.retry_after;
+      }
+
+      return null;
+    } catch {
+      return null;
     }
   }
 }

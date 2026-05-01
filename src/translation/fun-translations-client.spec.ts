@@ -1,5 +1,6 @@
 import { RateLimitExceededError } from '../rate-limit/rate-limit-exceeded.error';
 import { RateLimitControl } from '../rate-limit/rate-limit-control';
+import { RateLimitedProvider } from '../rate-limit/rate-limited-provider';
 import { TranslatorType } from './translator-type';
 import { FunTranslationsClient } from './fun-translations-client';
 import { FunTranslationsRateLimitedError } from './fun-translations-rate-limited.error';
@@ -42,7 +43,7 @@ describe('FunTranslationsClient', () => {
     });
 
     expect(rateLimitControl.reserve).toHaveBeenCalledWith({
-      provider: 'funtranslations',
+      provider: RateLimitedProvider.FunTranslations,
     });
     expect(fetchMock).toHaveBeenCalledWith(
       'https://api.funtranslations.mercxry.me/v1/translate/yoda',
@@ -80,7 +81,9 @@ describe('FunTranslationsClient', () => {
   });
 
   it('propagates RateLimitExceededError and skips the HTTP call when no local capacity is available', async () => {
-    const rateLimitExceededError = new RateLimitExceededError('funtranslations');
+    const rateLimitExceededError = new RateLimitExceededError(
+      RateLimitedProvider.FunTranslations,
+    );
 
     rateLimitControl.reserve.mockRejectedValue(rateLimitExceededError);
 
@@ -115,7 +118,7 @@ describe('FunTranslationsClient', () => {
     ).rejects.toBeInstanceOf(FunTranslationsRateLimitedError);
 
     expect(rateLimitControl.registerCooldown).toHaveBeenCalledWith({
-      provider: 'funtranslations',
+      provider: RateLimitedProvider.FunTranslations,
       retryAfterSeconds: 3542,
     });
   });
