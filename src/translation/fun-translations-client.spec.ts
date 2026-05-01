@@ -117,4 +117,18 @@ describe('FunTranslationsClient', () => {
       }),
     ).rejects.toBeInstanceOf(FunTranslationsUnavailableError);
   });
+
+  it('maps a non-429 unsuccessful response from FunTranslations to FunTranslationsUnavailableError', async () => {
+    fetchMock.mockResolvedValue({
+      ok: false,
+      status: 500,
+    });
+
+    await expect(
+      client.translate({
+        text: 'You still have much to learn.',
+        translator: TranslatorType.Yoda,
+      }),
+    ).rejects.toBeInstanceOf(FunTranslationsUnavailableError);
+  });
 });
