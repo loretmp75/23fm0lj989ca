@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
-import { RateLimitControl } from '../rate-limit/rate-limit-control';
 import { FunTranslationsClient } from './fun-translations-client';
 import { FunTranslationsRateLimitedError } from './fun-translations-rate-limited.error';
 import { FunTranslationsUnavailableError } from './fun-translations-unavailable.error';
@@ -9,20 +8,12 @@ import { TranslationStatus } from './translation-status';
 import { TranslatorType } from './translator-type';
 
 describe('TranslationService', () => {
-  let rateLimitControl: jest.Mocked<RateLimitControl>;
   let funTranslationsClient: {
     translate: jest.MockedFunction<FunTranslationsClient['translate']>;
   };
   let service: TranslationService;
 
   beforeEach(() => {
-    rateLimitControl = {
-      registerCooldown: jest
-        .fn<RateLimitControl['registerCooldown']>()
-        .mockResolvedValue(undefined),
-      reserve: jest.fn<RateLimitControl['reserve']>().mockResolvedValue(undefined),
-    };
-
     funTranslationsClient = {
       translate: jest.fn<FunTranslationsClient['translate']>(),
     };
