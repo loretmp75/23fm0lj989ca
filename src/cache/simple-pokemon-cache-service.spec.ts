@@ -1,13 +1,18 @@
 import { describe, expect, it } from '@jest/globals';
-import { PokemonCache } from './pokemon-cache';
+import {
+  Cache,
+  PokemonCache,
+  PokemonCacheEntry,
+  PokemonDescriptionCacheState,
+} from './pokemon-cache';
 import { SimplePokemonCacheService } from './simple-pokemon-cache-service';
 
 describe('SimplePokemonCacheService', () => {
-  let cache: PokemonCache;
+  let cache: Cache<unknown>;
 
   describe('get', () => {
     it('returns null when the key does not exist', async () => {
-      cache = new SimplePokemonCacheService({
+      cache = new SimplePokemonCacheService<unknown>({
         ttlSeconds: 60,
         now: () => 1_000,
       });
@@ -16,7 +21,7 @@ describe('SimplePokemonCacheService', () => {
     });
 
     it('returns the stored value when the key exists and the entry is not expired', async () => {
-      cache = new SimplePokemonCacheService({
+      cache = new SimplePokemonCacheService<unknown>({
         ttlSeconds: 60,
         now: () => 1_000,
       });
@@ -29,13 +34,13 @@ describe('SimplePokemonCacheService', () => {
 
       await cache.set('mewtwo', entry);
 
-      await expect(cache.get<typeof entry>('mewtwo')).resolves.toEqual(entry);
+      await expect(cache.get('mewtwo')).resolves.toEqual(entry);
     });
 
     it('treats an expired entry as a cache miss', async () => {
       let now = 1_000;
 
-      cache = new SimplePokemonCacheService({
+      cache = new SimplePokemonCacheService<unknown>({
         ttlSeconds: 10,
         now: () => now,
       });
@@ -52,7 +57,7 @@ describe('SimplePokemonCacheService', () => {
     it('removes an expired entry after reading it', async () => {
       let now = 1_000;
 
-      cache = new SimplePokemonCacheService({
+      cache = new SimplePokemonCacheService<unknown>({
         ttlSeconds: 10,
         now: () => now,
       });
@@ -71,7 +76,7 @@ describe('SimplePokemonCacheService', () => {
     });
 
     it('rejects when key is an empty string', async () => {
-      cache = new SimplePokemonCacheService({
+      cache = new SimplePokemonCacheService<unknown>({
         ttlSeconds: 60,
         now: () => 1_000,
       });
@@ -82,7 +87,7 @@ describe('SimplePokemonCacheService', () => {
     });
 
     it('rejects when key contains only whitespace', async () => {
-      cache = new SimplePokemonCacheService({
+      cache = new SimplePokemonCacheService<unknown>({
         ttlSeconds: 60,
         now: () => 1_000,
       });
@@ -95,20 +100,20 @@ describe('SimplePokemonCacheService', () => {
 
   describe('set', () => {
     it('stores and retrieves string values', async () => {
-      cache = new SimplePokemonCacheService({
+      cache = new SimplePokemonCacheService<string>({
         ttlSeconds: 60,
         now: () => 1_000,
       });
 
       await cache.set('translation:mewtwo', 'Much to learn, you still have.');
 
-      await expect(cache.get<string>('translation:mewtwo')).resolves.toBe(
+      await expect(cache.get('translation:mewtwo')).resolves.toBe(
         'Much to learn, you still have.',
       );
     });
 
     it('overwrites the previous value for the same key', async () => {
-      cache = new SimplePokemonCacheService({
+      cache = new SimplePokemonCacheService<{ description: string }>({
         ttlSeconds: 60,
         now: () => 1_000,
       });
@@ -120,15 +125,17 @@ describe('SimplePokemonCacheService', () => {
         description: 'Updated description',
       });
 
-      await expect(
-        cache.get<{ description: string }>('pokemon:mewtwo'),
-      ).resolves.toEqual({
+      await expect(cache.get('pokemon:mewtwo')).resolves.toEqual({
         description: 'Updated description',
       });
     });
 
     it('stores and retrieves object values', async () => {
-      cache = new SimplePokemonCacheService({
+      cache = new SimplePokemonCacheService<{
+        name: string;
+        habitat: string;
+        isLegendary: boolean;
+      }>({
         ttlSeconds: 60,
         now: () => 1_000,
       });
@@ -141,13 +148,13 @@ describe('SimplePokemonCacheService', () => {
 
       await cache.set('pokemon:mewtwo', entry);
 
-      await expect(cache.get<typeof entry>('pokemon:mewtwo')).resolves.toEqual(entry);
+      await expect(cache.get('pokemon:mewtwo')).resolves.toEqual(entry);
     });
 
     it('uses the entry ttl override expressed in seconds when provided', async () => {
       let now = 1_000;
 
-      cache = new SimplePokemonCacheService({
+      cache = new SimplePokemonCacheService<{ name: string }>({
         ttlSeconds: 60,
         now: () => now,
       });
@@ -164,7 +171,7 @@ describe('SimplePokemonCacheService', () => {
     });
 
     it('evicts the oldest entry when adding a new key beyond maxEntries', async () => {
-      cache = new SimplePokemonCacheService({
+      cache = new SimplePokemonCacheService<{ name: string }>({
         ttlSeconds: 60,
         maxEntries: 2,
         now: () => 1_000,
@@ -180,7 +187,7 @@ describe('SimplePokemonCacheService', () => {
     });
 
     it('does not evict another entry when overwriting an existing key at maxEntries', async () => {
-      cache = new SimplePokemonCacheService({
+      cache = new SimplePokemonCacheService<{ name: string }>({
         ttlSeconds: 60,
         maxEntries: 2,
         now: () => 1_000,
@@ -197,7 +204,7 @@ describe('SimplePokemonCacheService', () => {
     });
 
     it('uses 1000 as the default maxEntries limit', async () => {
-      cache = new SimplePokemonCacheService({
+      cache = new SimplePokemonCacheService<{ index: number }>({
         ttlSeconds: 60,
         now: () => 1_000,
       });
@@ -214,7 +221,7 @@ describe('SimplePokemonCacheService', () => {
     });
 
     it('rejects when key is an empty string', async () => {
-      cache = new SimplePokemonCacheService({
+      cache = new SimplePokemonCacheService<string>({
         ttlSeconds: 60,
         now: () => 1_000,
       });
@@ -225,7 +232,7 @@ describe('SimplePokemonCacheService', () => {
     });
 
     it('rejects when key contains only whitespace', async () => {
-      cache = new SimplePokemonCacheService({
+      cache = new SimplePokemonCacheService<string>({
         ttlSeconds: 60,
         now: () => 1_000,
       });
@@ -236,7 +243,7 @@ describe('SimplePokemonCacheService', () => {
     });
 
     it('rejects when ttlSeconds is zero', async () => {
-      cache = new SimplePokemonCacheService({
+      cache = new SimplePokemonCacheService<{ name: string }>({
         ttlSeconds: 60,
         now: () => 1_000,
       });
@@ -247,7 +254,7 @@ describe('SimplePokemonCacheService', () => {
     });
 
     it('rejects when ttlSeconds is negative', async () => {
-      cache = new SimplePokemonCacheService({
+      cache = new SimplePokemonCacheService<{ name: string }>({
         ttlSeconds: 60,
         now: () => 1_000,
       });
@@ -258,7 +265,7 @@ describe('SimplePokemonCacheService', () => {
     });
 
     it('rejects when ttlSeconds is not an integer', async () => {
-      cache = new SimplePokemonCacheService({
+      cache = new SimplePokemonCacheService<{ name: string }>({
         ttlSeconds: 60,
         now: () => 1_000,
       });
@@ -266,6 +273,29 @@ describe('SimplePokemonCacheService', () => {
       await expect(
         cache.set('pokemon:mewtwo', { name: 'mewtwo' }, { ttlSeconds: 1.5 }),
       ).rejects.toThrow('ttlSeconds must be a positive integer when provided');
+    });
+  });
+
+  describe('pokemon cache contract', () => {
+    it('stores and retrieves a typed pokemon cache entry', async () => {
+      const pokemonCache: PokemonCache = new SimplePokemonCacheService<PokemonCacheEntry>({
+        ttlSeconds: 60,
+        now: () => 1_000,
+      });
+
+      const entry: PokemonCacheEntry = {
+        name: 'mewtwo',
+        habitat: 'rare',
+        isLegendary: true,
+        description: {
+          status: PokemonDescriptionCacheState.NotTranslated,
+          text: 'It was created by a scientist after years of horrific gene splicing.',
+        },
+      };
+
+      await pokemonCache.set('pokemon:mewtwo', entry);
+
+      await expect(pokemonCache.get('pokemon:mewtwo')).resolves.toEqual(entry);
     });
   });
 });

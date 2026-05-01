@@ -1,4 +1,4 @@
-import { PokemonCache, PokemonCacheSetOptions } from './pokemon-cache';
+import { Cache, PokemonCacheSetOptions } from './pokemon-cache';
 
 export type SimplePokemonCacheServiceOptions = {
   ttlSeconds: number;
@@ -11,7 +11,7 @@ type CacheEntry = {
   value: unknown;
 };
 
-export class SimplePokemonCacheService implements PokemonCache {
+export class SimplePokemonCacheService<T> implements Cache<T> {
   private static readonly defaultMaxEntries = 1_000;
   private readonly ttlSeconds: number;
   private readonly maxEntries: number;
@@ -24,7 +24,7 @@ export class SimplePokemonCacheService implements PokemonCache {
     this.now = options.now ?? Date.now;
   }
 
-  async get<T>(key: string): Promise<T | null> {
+  async get(key: string): Promise<T | null> {
     this.assertKey(key);
 
     const entry = this.entries.get(key);
@@ -42,7 +42,7 @@ export class SimplePokemonCacheService implements PokemonCache {
     return entry.value as T;
   }
 
-  async set<T>(key: string, entry: T, options?: PokemonCacheSetOptions): Promise<void> {
+  async set(key: string, entry: T, options?: PokemonCacheSetOptions): Promise<void> {
     this.assertKey(key);
     const ttlSeconds = options?.ttlSeconds ?? this.ttlSeconds;
     this.assertTtlSeconds(ttlSeconds);
