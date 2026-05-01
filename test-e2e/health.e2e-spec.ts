@@ -38,7 +38,9 @@ describe('Healthcheck (e2e)', () => {
       expect.objectContaining({
         summary: 'Returns the API health status',
         responses: expect.objectContaining({
-          '200': expect.any(Object),
+          '200': expect.objectContaining({
+            description: 'The API is healthy.',
+          }),
         }),
       }),
     );
