@@ -29,6 +29,7 @@ The goal is to clearly distinguish between:
 - `translationStatus` is a deliberate extension beyond the minimum fields explicitly required by the brief; it is kept to make fallback behavior explicit to API clients instead of leaving it implicit in the returned description alone
 - `description_missing` is returned when `PokéAPI` contains no English entry in `flavor_text_entries` for the requested Pokemon; in that case `description` will be `null`
 - On the basic endpoint, if the description is absent, `description` will be `null` without additional fields
+- Request validation will accept only Pokemon identifiers up to `100` characters long and composed exclusively of alphanumeric characters, `-`, and `_`; any other input will be rejected with `400 Bad Request`, while valid identifiers will be delegated to `PokéAPI` for resolution
 - Application flow orchestration will remain concentrated in a `PokemonQueryService` acting as a facade, so that controllers, translation services, and cache components do not share the same responsibility in a confusing way
 - `PokemonQueryService` will orchestrate the use case, but dedicated provider-facing services will remain responsible for the actual outbound HTTP calls
 - The choice of translation type will remain encapsulated in a `TranslationService`
@@ -40,6 +41,7 @@ The goal is to clearly distinguish between:
 - `PokéAPI` will remain the source of Pokemon data required by the brief
 - The Pokemon description will be extracted from the first English element in the `flavor_text_entries` array of the `pokemon-species` endpoint; if no English entry exists, the description will be treated as absent
 - The description text will be normalized by removing control characters (`\n`, `\f`, `\r`) and collapsing repeated whitespace; this is an acceptable simplification for a flat string field in a JSON API, while in production it might be preferable to preserve meaningful line breaks if the text is rendered with structure
+- Translation requests will be attempted only when the normalized description is non-empty; blank text will be treated as absent description and will not be sent to `FunTranslations`
 - `FunTranslations` will remain the translation provider for the translated endpoint, using the base URL indicated by the brief: `https://funtranslations.mercxry.me/`
 - An in-memory cache will be placed in front of external provider calls
 - Conceptually, the cache will store the domain data we actually care about, keyed by Pokemon name, rather than the full raw payloads returned by providers
@@ -103,8 +105,26 @@ flowchart LR
     TranslationApi --> FunTranslations[FunTranslations]
 ```
 
+The following diagram summarizes the shared pattern used for outbound calls to external providers.
+
+```mermaid
+flowchart LR
+    Request[Incoming request] --> Validation{Identifier matches [a-zA-Z0-9_-]{1,100} ?}
+    Validation -- No --> BadRequest[Return 400 Bad Request]
+    Validation -- Yes --> Caller[Caller component]
+    Caller --> Provider[Provider-facing service]
+    Provider --> Limit{Slot available in Rate Limit Control?}
+    Limit -- No --> LocalLimit[Raise RateLimitExceededError]
+    Limit -- Yes --> External[Call external API]
+    External --> Result{Provider response}
+    Result -- 2xx --> Success[Return normalized data]
+    Result -- 429 --> UpstreamLimit[Raise upstream rate-limit exception]
+    Result -- Other error --> ProviderError[Raise upstream provider exception]
+```
+
 ### Error Handling And Fallback
 
+- Requests whose Pokemon identifier is longer than `100` characters or contains characters other than alphanumeric, `-`, or `_` will produce `400 Bad Request`
 - If the requested Pokemon data is already in cache, the response will be served from cache without calling the provider
 - If the requested translation is already in cache, the response will be served from cache
 - A `404` returned by `PokéAPI` will be propagated as `404` by our API as well, because in that case the requested data is not available
@@ -123,11 +143,17 @@ flowchart LR
 - A dedicated end-to-end test will cover throttling behavior, because throttling is a deliberate cross-cutting behavior that is easy to break without noticing
 - In the throttling end-to-end test, rate limiting will be configured specifically for the test environment with `limit = 1` and a short enough time window, then two consecutive requests will be executed to verify that the second one returns `429`
 
+#### Request validation
+
+- We will verify that requests containing characters outside the allowed set of alphanumeric, `-`, and `_`, or exceeding `100` characters, are rejected with `400 Bad Request` before any outbound provider call is attempted
+- We will verify that validly formed but unknown Pokemon identifiers are delegated to `PokéAPI` resolution and therefore produce `404` rather than `400`
+
 #### Description selection and normalization
 
 - We will verify that the first English element of `flavor_text_entries` is selected; if multiple English entries are present, the first one will be used
 - We will verify that, when no English entries exist, the description is treated as absent: `description = null` on the basic endpoint and `translationStatus = description_missing` on the translated endpoint
 - We will verify that normalization removes control characters (`\n`, `\f`, `\r`) and collapses repeated whitespace into a single space
+- We will verify that, if normalization produces an empty string, the description is treated as absent and no translation request is attempted
 
 #### External provider error handling
 
