@@ -33,6 +33,10 @@ This repository is for a job interview coding challenge based on the brief in [d
 - Clear README notes on run instructions and production tradeoffs
 - Small, explicit decisions that are easy to explain to an Engineering Manager or senior interviewer
 
+## Development Process
+
+- TDD workflow (RED / GREEN / REFACTOR): [.ai/tdd-workflow.md](.ai/tdd-workflow.md)
+
 ## Updating this agreement
 
-This file should evolve as the candidate adds preferences, constraints, and interview strategy notes.
+This file should evolve as the developer adds preferences, constraints, and interview strategy notes.
