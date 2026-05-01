@@ -44,7 +44,7 @@ describe('FunTranslationsClient', () => {
       provider: 'funtranslations',
     });
     expect(fetchMock).toHaveBeenCalledWith(
-      'https://funtranslations.mercxry.me/translate/yoda.json',
+      'https://api.funtranslations.mercxry.me/v1/translate/yoda',
       expect.objectContaining({
         method: 'POST',
       }),
@@ -71,7 +71,7 @@ describe('FunTranslationsClient', () => {
     });
 
     expect(fetchMock).toHaveBeenCalledWith(
-      'https://funtranslations.mercxry.me/translate/shakespeare.json',
+      'https://api.funtranslations.mercxry.me/v1/translate/shakespeare',
       expect.objectContaining({
         method: 'POST',
       }),
