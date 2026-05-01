@@ -18,11 +18,33 @@ type FunTranslationsClientOptions = {
 
 export class FunTranslationsClient {
   private static readonly baseUrl = 'https://api.funtranslations.mercxry.me/v1';
+
+  /**
+   * Creates a client dedicated to the FunTranslations API.
+   *
+   * `RateLimitControl` is injected so outbound capacity is reserved before
+   * calling the upstream provider. `fetch` remains injectable to keep the
+   * client easy to test without patching global runtime state.
+   */
   constructor(
     private readonly rateLimitControl: RateLimitControl,
     private readonly options: FunTranslationsClientOptions = {},
   ) {}
 
+  /**
+   * Sends the requested text to the selected FunTranslations endpoint.
+   *
+   * @throws {RateLimitExceededError}
+   * Thrown when no local outbound capacity is available and the upstream call
+   * is skipped entirely.
+   *
+   * @throws {FunTranslationsRateLimitedError}
+   * Thrown when FunTranslations responds with `429 Too Many Requests`.
+   *
+   * @throws {FunTranslationsUnavailableError}
+   * Thrown when FunTranslations is temporarily unavailable or returns an
+   * unexpected non-429 failure.
+   */
   async translate(request: FunTranslationsRequest): Promise<FunTranslationsResult> {
     await this.rateLimitControl.reserve({
       provider: 'funtranslations',
