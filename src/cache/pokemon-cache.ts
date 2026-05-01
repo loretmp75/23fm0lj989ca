@@ -24,4 +24,4 @@ export type PokemonCacheEntry = {
   };
 };
 
-export interface PokemonCache extends Cache<PokemonCacheEntry> {}
+export type PokemonCache = Cache<PokemonCacheEntry>;
