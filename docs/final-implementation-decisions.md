@@ -2,7 +2,7 @@
 
 This document collects the implementation decisions currently adopted in the project.
 
-For this challenge, we consciously chose to simplify the architecture and treat the solution as a proof of concept aimed at satisfying the brief well within a constrained scope. Additional ideas that emerged during design are not considered mandatory parts of the final implementation, and remain documented only as possible improvements, extensions, or evolutions toward a more production-oriented context.
+For this challenge, I consciously chose to simplify the architecture and treat the solution as a proof of concept aimed at satisfying the brief well within a constrained scope. Additional ideas that emerged during design are not considered mandatory parts of the final implementation, and remain documented only as possible improvements, extensions, or evolutions toward a more production-oriented context.
 
 The goal is to clearly distinguish between:
 
@@ -30,6 +30,7 @@ The goal is to clearly distinguish between:
 - `description_missing` is returned when `PokéAPI` contains no English entry in `flavor_text_entries` for the requested Pokemon; in that case `description` will be `null`
 - On the basic endpoint, if the description is absent, `description` will be `null` without additional fields
 - Application flow orchestration will remain concentrated in a `PokemonQueryService` acting as a facade, so that controllers, translation services, and cache components do not share the same responsibility in a confusing way
+- `PokemonQueryService` will orchestrate the use case, but dedicated provider-facing services will remain responsible for the actual outbound HTTP calls
 - The choice of translation type will remain encapsulated in a `TranslationService`
 - Cache access and updates will remain encapsulated in a `PokemonCacheService`
 - Authentication is outside the scope of the final POC, even though it was explored during brainstorming as a possible extension for a more realistic system boundary
@@ -66,6 +67,9 @@ pokemons["mewtwo"] = {
 - The final POC will not expose a dedicated cache invalidation endpoint or admin operation; cache refresh will happen through TTL expiry or process restart, and manual invalidation is intentionally left as a production-oriented evolution
 - The final solution will not use `Redis`; the cache will remain local to the application process
 - `TranslationService` will use an internal strategy to select the translator to apply based on Pokemon context
+- `TranslationService` will coordinate translation requests and will use `TranslationProviderService` for the actual outbound translation call
+- `PokemonApiService` will remain responsible for outbound calls to `PokéAPI`
+- `TranslationProviderService` will remain responsible for outbound calls to `FunTranslations`
 - To avoid tying the interface too tightly to the current rules only, `TranslationService` will receive an application context object modeled as `TranslationContext`, including at least description, habitat, and `isLegendary`, while leaving room for future extensions without changing the service contract
 - A possible representation of the context is the following:
 
@@ -78,20 +82,38 @@ type TranslationContext = {
 ```
 
 - To limit impact on the translation provider, an in-memory outbound control will prevent exceeding the configured limit of `5` requests per minute toward `FunTranslations`
+- `Rate Limit Control` will coordinate outbound calls to external providers so that configured limits are respected even under concurrent load; for example, if an API allows at most five calls per minute, the application must never issue more than five calls in that minute, even when many requests arrive at the same time
+- Provider-facing services will consult `Rate Limit Control` before each outbound call; if no local capacity is available, `Rate Limit Control` will raise a `RateLimitExceededError` and the outbound call will not be attempted
 - No general rate limit will be introduced on our own API in the POC
 - To limit impact on the Pokemon data provider, an in-memory outbound control will prevent exceeding the configured limit of `60` requests per minute toward `PokéAPI`
 - Fine tuning of outbound limits is outside the scope of the challenge; the chosen thresholds are meant to make our POC interpretation of sustainable provider usage explicit, not to claim them as provider-certified limits
+
+The following diagram summarizes the main component responsibilities and interactions.
+
+```mermaid
+flowchart LR
+    Controller[PokemonController] --> Query[PokemonQueryService]
+    Query --> Cache[PokemonCacheService]
+    Query --> Strategy[TranslationService]
+    Query --> PokemonApi[PokemonApiService]
+    Strategy --> TranslationApi[TranslationProviderService]
+    PokemonApi --> RateLimit[Rate Limit Control]
+    TranslationApi --> RateLimit
+    PokemonApi --> PokeAPI[PokéAPI]
+    TranslationApi --> FunTranslations[FunTranslations]
+```
 
 ### Error Handling And Fallback
 
 - If the requested Pokemon data is already in cache, the response will be served from cache without calling the provider
 - If the requested translation is already in cache, the response will be served from cache
 - A `404` returned by `PokéAPI` will be propagated as `404` by our API as well, because in that case the requested data is not available
-- If the requested data is not in cache and cannot be requested from `PokéAPI` because our configured outbound fair-use budget is exhausted, our API will respond with `429 Too Many Requests`
-- If `PokéAPI` responds with `429` and no cached data is available, our API will also respond with `429`, because in that case the upstream request cannot currently be satisfied
+- If the requested data is not in cache and cannot be requested from `PokéAPI` because our configured outbound fair-use budget is exhausted, `Rate Limit Control` will raise a `RateLimitExceededError` and our API will respond with `429 Too Many Requests`
+- If `PokéAPI` responds with `429`, `PokemonApiService` will translate that upstream response into a dedicated application exception; if no cached data is available, our API will also respond with `429`, because in that case the upstream request cannot currently be satisfied
 - If translation is required, is not in cache, and outbound budget toward `FunTranslations` allows it, we will call the provider, save the result in cache, and respond with `translationStatus = translated`
-- If translation is required but cannot be requested because of provider limits or temporary unavailability, we will use the standard description and respond with `translationStatus = temporarily_unavailable`
+- If translation is required but cannot be requested because `Rate Limit Control` raises a `RateLimitExceededError`, because `FunTranslations` responds with `429`, or because of temporary provider unavailability, we will use the standard description and respond with `translationStatus = temporarily_unavailable`
 - Unexpected or temporary provider errors other than `404` and `429` will be treated as temporary service unavailability and mapped to `503 Service Unavailable`
+- `PokemonQueryService` will handle local rate-limit rejections and upstream `429` responses through the same business path whenever they lead to the same outcome
 
 ### Testing
 
@@ -129,6 +151,10 @@ type TranslationContext = {
 - We will verify that `PokemonQueryService`, as the use-case facade, is the only point orchestrating cache reads, provider calls, and updates to the final description state
 - We will verify that `TranslationService` correctly selects the translation strategy (`Yoda` or `Shakespeare`) from the received context
 - We will verify that `PokemonCacheService` remains the only technical access point to the application cache
+- We will verify that `PokemonApiService` and `TranslationProviderService` are the only components responsible for outbound HTTP calls to external providers
+- We will verify that `Rate Limit Control` enforces provider limits correctly under concurrent load, so that parallel requests cannot cause the application to exceed the allowed number of calls within a time window
+- We will verify that provider-facing services consult `Rate Limit Control` before outbound calls and propagate `RateLimitExceededError` when no local capacity is available
+- We will verify that `PokemonQueryService` handles both local `RateLimitExceededError` and upstream `429` provider exceptions through the correct shared business path
 
 ### Stack And Framework
 
