@@ -17,7 +17,7 @@ The goal is to clearly distinguish between:
 
 ## Current State
 
-- Initial document, to be completed alongside implementation
+- Working decision log with the current final structure in place; details may still be refined during implementation
 
 ## Final Decisions
 
