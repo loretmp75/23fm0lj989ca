@@ -1,0 +1,120 @@
+import { RateLimitExceededError } from '../rate-limit/rate-limit-exceeded.error';
+import { RateLimitControl } from '../rate-limit/rate-limit-control';
+import { TranslatorType } from './translator-type';
+import { FunTranslationsClient } from './fun-translations-client';
+import { FunTranslationsRateLimitedError } from './fun-translations-rate-limited.error';
+import { FunTranslationsUnavailableError } from './fun-translations-unavailable.error';
+
+describe('FunTranslationsClient', () => {
+  let rateLimitControl: jest.Mocked<RateLimitControl>;
+  let fetchMock: jest.Mock;
+  let client: FunTranslationsClient;
+
+  beforeEach(() => {
+    rateLimitControl = {
+      reserve: jest.fn().mockResolvedValue(undefined),
+    };
+    fetchMock = jest.fn();
+
+    client = new FunTranslationsClient(rateLimitControl, {
+      fetch: fetchMock as typeof fetch,
+    });
+  });
+
+  it('reserves outbound capacity before calling the yoda endpoint', async () => {
+    fetchMock.mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        contents: {
+          translated: 'Much to learn, you still have.',
+        },
+      }),
+    });
+
+    await expect(
+      client.translate({
+        text: 'You still have much to learn.',
+        translator: TranslatorType.Yoda,
+      }),
+    ).resolves.toEqual({
+      translatedText: 'Much to learn, you still have.',
+    });
+
+    expect(rateLimitControl.reserve).toHaveBeenCalledWith({
+      provider: 'funtranslations',
+    });
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://funtranslations.mercxry.me/translate/yoda.json',
+      expect.objectContaining({
+        method: 'POST',
+      }),
+    );
+  });
+
+  it('calls the shakespeare endpoint when requested', async () => {
+    fetchMock.mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        contents: {
+          translated: 'Thou still hast much to learn.',
+        },
+      }),
+    });
+
+    await expect(
+      client.translate({
+        text: 'You still have much to learn.',
+        translator: TranslatorType.Shakespeare,
+      }),
+    ).resolves.toEqual({
+      translatedText: 'Thou still hast much to learn.',
+    });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://funtranslations.mercxry.me/translate/shakespeare.json',
+      expect.objectContaining({
+        method: 'POST',
+      }),
+    );
+  });
+
+  it('propagates RateLimitExceededError and skips the HTTP call when no local capacity is available', async () => {
+    const rateLimitExceededError = new RateLimitExceededError('funtranslations');
+
+    rateLimitControl.reserve.mockRejectedValue(rateLimitExceededError);
+
+    await expect(
+      client.translate({
+        text: 'You still have much to learn.',
+        translator: TranslatorType.Yoda,
+      }),
+    ).rejects.toBe(rateLimitExceededError);
+
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('maps a 429 response from FunTranslations to FunTranslationsRateLimitedError', async () => {
+    fetchMock.mockResolvedValue({
+      ok: false,
+      status: 429,
+    });
+
+    await expect(
+      client.translate({
+        text: 'You still have much to learn.',
+        translator: TranslatorType.Yoda,
+      }),
+    ).rejects.toBeInstanceOf(FunTranslationsRateLimitedError);
+  });
+
+  it('maps unexpected upstream failures to FunTranslationsUnavailableError', async () => {
+    fetchMock.mockRejectedValue(new Error('socket hang up'));
+
+    await expect(
+      client.translate({
+        text: 'You still have much to learn.',
+        translator: TranslatorType.Yoda,
+      }),
+    ).rejects.toBeInstanceOf(FunTranslationsUnavailableError);
+  });
+});
