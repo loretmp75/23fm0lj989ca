@@ -15,7 +15,8 @@ Each unit of work follows three phases in strict order.
 4. The AI stops. No implementation is written.
 5. The developer reviews the test code and confirms.
 6. The AI commits with type `test`.
-7. RED is closed.
+7. The AI stops again after the `test` commit.
+8. RED is closed only after the `test` commit has been created.
 
 ### GREEN — Write the implementation
 
@@ -37,6 +38,9 @@ Each unit of work follows three phases in strict order.
 - The AI never writes test code before the proposal is confirmed.
 - The AI never writes implementation before RED is closed and committed.
 - The AI never moves to GREEN before RED is closed.
+- The RED-closing `test` commit is mandatory. It is never optional or skippable.
+- If the developer has confirmed the RED tests but the `test` commit has not been created yet, the AI must stop and create that commit before doing anything in GREEN.
+- After the developer confirms the RED tests, any further code change must be limited to creating or fixing the RED `test` commit until that commit exists.
 - The AI never moves to REFACTOR before GREEN is closed.
 - Each commit covers exactly one phase of one unit of work.
 - If the developer rejects the proposal in RED, the AI revises the proposal and stops again.
