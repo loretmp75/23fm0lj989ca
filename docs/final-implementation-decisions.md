@@ -196,6 +196,9 @@ flowchart LR
 - We will verify that `Rate Limit Control` enforces provider limits correctly under concurrent load, so that parallel requests cannot cause the application to exceed the allowed number of calls within a time window
 - We will verify that provider-facing services consult `Rate Limit Control` before outbound calls and propagate `RateLimitExceededError` when no local capacity is available
 - We will verify that `PokemonQueryService` handles both local `RateLimitExceededError` and upstream `429` provider exceptions through the correct shared business path
+- Application logs are intentionally excluded from dedicated automated tests in this POC
+- This is a deliberate testing tradeoff: log assertions would add brittle checks tightly coupled to internal implementation details while contributing less value than business-behavior and public-contract coverage in the scope of the challenge
+- Logging remains part of the final implementation for observability and diagnosis, but its presence is not treated as a first-class test target unless a very specific high-value scenario justifies it
 
 ### Stack And Framework
 
