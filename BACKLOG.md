@@ -28,33 +28,33 @@
 
 ## Next
 
-1. Introduce application logging.
-   Add structured, low-noise application logs before the HTTP layer is finalized, with `debug` for internal orchestration and `warn` or `error` for throttling, provider degradation, fallbacks, and unexpected failures.
-
-2. Refactor `PokeApiClient` and the Pokemon cache contract before `PokemonQueryService`.
+1. Refactor `PokeApiClient` and the Pokemon cache contract before `PokemonQueryService`.
    Split the current all-in-one lookup into two explicit public steps so `PokemonQueryService` can orchestrate cache-first hydration more efficiently.
    Keep the reason explicit: reduce unnecessary outbound work toward `PokéAPI`, improve perceived responsiveness, and increase theoretical throughput by reusing already known upstream state when possible.
 
-3. Build `PokemonQueryService` basic flow.
+2. Build `PokemonQueryService` basic flow.
    Make the facade cache-first for the basic endpoint: read cache first, fetch only the missing `PokéAPI` step when needed, then update cache.
 
-4. Build `PokemonQueryService` translated flow.
+3. Build `PokemonQueryService` translated flow.
    Keep the same cache-first orchestration for the translated endpoint, then coordinate `PokeApiClient`, `TranslationService`, and cache updates only when needed.
 
-5. Add HTTP layer for the two required endpoints.
+4. Add HTTP layer for the two required endpoints.
    Introduce controller, request validation, and exception mapping so invalid Pokemon identifiers become `400`, unknown Pokemon become `404`, throttling becomes `429`, and temporary upstream failures become `503`.
 
-6. Document the public HTTP contract in OpenAPI.
+5. Document the public HTTP contract in OpenAPI.
    Keep route summaries and response schemas explicit, including `translationStatus` on the translated endpoint.
 
-7. Wire the application modules and runtime configuration.
+6. Wire the application modules and runtime configuration.
    Register services in Nest, connect cache TTL and rate-limit configuration through environment variables, and keep the wiring simple and interview-friendly.
 
-8. Add the highest-value end-to-end coverage.
+7. Add the highest-value end-to-end coverage.
    Focus on a small number of HTTP contract checks, including one throttling scenario and the key translated-description fallback behaviors.
 
-9. Finalize delivery documentation.
+8. Finalize delivery documentation.
    Update `README.md` with run instructions and production tradeoffs, then align `docs/final-implementation-decisions.md` with whatever was actually implemented.
+
+9. Double check application logging (optional).
+   Revisit structured, low-noise logs near the end only if useful, and make any final adjustments to `debug`, `warn`, or `error` coverage for throttling, provider degradation, fallbacks, and unexpected failures.
 
 10. Review `docs/final-implementation-decisions.md`.
    Remove repetitions, clarify any ambiguous concepts, and make sure the document stays aligned with the actual final state of the implementation.
