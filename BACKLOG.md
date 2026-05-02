@@ -58,3 +58,8 @@
 
 10. Review `docs/final-implementation-decisions.md`.
    Remove repetitions, clarify any ambiguous concepts, and make sure the document stays aligned with the actual final state of the implementation.
+
+11. Add a final load-test step.
+   Define and run a focused load or stress check near the end of the project.
+   The expectation is that outbound protection should prevent avoidable `429` responses from `PokéAPI`, `FunTranslations`, and any other externally rate-limited dependency we use, while our own API may return `429` first when local fair-use capacity is exhausted.
+   Details, thresholds, and exact scenarios will be decided later, but this validation must remain visible in the backlog.
