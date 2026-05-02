@@ -64,6 +64,11 @@
   coordinates `PokeApiClient`, `TranslationService`, and cache updates when the
   translated description is missing or needs to be retried after a temporary
   translation failure.
+- Double check application logging (optional).
+  Structured, low-noise logs have been revisited near the end of the project.
+  Final adjustments are now in place for `warn` and `error` coverage around
+  provider throttling, provider degradation, bootstrap visibility, and
+  unexpected failures.
 
 ## Next
 
@@ -77,12 +82,7 @@
    and planned verifications, and should be reduced to concise statements that
    match what is truly implemented.
 
-3. Double check application logging (optional).
-   Revisit structured, low-noise logs near the end only if useful, and make any
-   final adjustments to `debug`, `warn`, or `error` coverage for throttling,
-   provider degradation, fallbacks, and unexpected failures.
-
-4. Add a final load-test step.
+3. Add a final load-test step.
    Define and run a focused load or stress check near the end of the project.
    The expectation is that outbound protection should prevent avoidable `429` responses from `PokéAPI`, `FunTranslations`, and any other externally rate-limited dependency we use, while our own API may return `429` first when local fair-use capacity is exhausted.
    Details, thresholds, and exact scenarios will be decided later, but this validation must remain visible in the backlog.
