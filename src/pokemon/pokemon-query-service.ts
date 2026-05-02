@@ -138,6 +138,8 @@ export class PokemonQueryService {
       };
     }
 
+    const originalDescription = hydratedEntry.originalDescription;
+
     return this.inFlightRequestCoordinator.run({
       key: this.getTranslationCoordinationKey(name),
       operation: async () => {
@@ -149,7 +151,7 @@ export class PokemonQueryService {
         });
 
         const translation = await this.translationService.translateDescription({
-          description: hydratedEntry.originalDescription,
+          description: originalDescription,
           habitat: hydratedEntry.habitat,
           isLegendary: hydratedEntry.isLegendary,
         });
