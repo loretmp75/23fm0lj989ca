@@ -1,3 +1,5 @@
+import { RateLimitExceededError } from '../rate-limit/rate-limit-exceeded.error';
+import { RateLimitedProvider } from '../rate-limit/rate-limited-provider';
 import { FunTranslationsClient } from './fun-translations-client';
 import { FunTranslationsRateLimitedError } from './fun-translations-rate-limited.error';
 import { FunTranslationsUnavailableError } from './fun-translations-unavailable.error';
@@ -72,6 +74,8 @@ export class TranslationService {
       };
     } catch (error) {
       if (
+        (error instanceof RateLimitExceededError &&
+          error.provider === RateLimitedProvider.FunTranslations) ||
         error instanceof FunTranslationsRateLimitedError ||
         error instanceof FunTranslationsUnavailableError
       ) {

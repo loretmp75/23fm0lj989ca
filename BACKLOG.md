@@ -25,36 +25,48 @@
   cache reads, writes, default TTL in seconds, per-entry TTL override, FIFO
   eviction for the oldest entry when `maxEntries` is reached, and basic key
   validation.
+- Refactor `PokeApiClient` and the Pokemon cache contract before `PokemonQueryService`.
+  The previous all-in-one lookup is now split into two explicit public steps:
+  one Pokemon lookup to discover the species URL, and one species fetch to
+  hydrate description, habitat, and legendary status.
+  The cache contract now models partial hydration explicitly so
+  `PokemonQueryService` can reuse already known upstream state and avoid
+  unnecessary `PokéAPI` calls.
+- Build `PokemonQueryService` basic flow.
+  The basic facade now follows a cache-first flow: return fully hydrated cache
+  entries immediately, hydrate only species details when the species URL is
+  already known, and call `PokéAPI` only for the missing steps before updating
+  the cache.
+- Build `PokemonQueryService` translated flow.
+  The translated facade now keeps the same cache-first orchestration and only
+  coordinates `PokeApiClient`, `TranslationService`, and cache updates when the
+  translated description is missing or needs to be retried after a temporary
+  translation failure.
 
 ## Next
 
-1. Introduce application logging.
-   Add structured, low-noise application logs before the HTTP layer is finalized, with `debug` for internal orchestration and `warn` or `error` for throttling, provider degradation, fallbacks, and unexpected failures.
-
-2. Refactor `PokeApiClient` and the Pokemon cache contract before `PokemonQueryService`.
-   Split the current all-in-one lookup into two explicit public steps so `PokemonQueryService` can orchestrate cache-first hydration more efficiently.
-   Keep the reason explicit: reduce unnecessary outbound work toward `PokéAPI`, improve perceived responsiveness, and increase theoretical throughput by reusing already known upstream state when possible.
-
-3. Build `PokemonQueryService` basic flow.
-   Make the facade cache-first for the basic endpoint: read cache first, fetch only the missing `PokéAPI` step when needed, then update cache.
-
-4. Build `PokemonQueryService` translated flow.
-   Keep the same cache-first orchestration for the translated endpoint, then coordinate `PokeApiClient`, `TranslationService`, and cache updates only when needed.
-
-5. Add HTTP layer for the two required endpoints.
+1. Add HTTP layer for the two required endpoints.
    Introduce controller, request validation, and exception mapping so invalid Pokemon identifiers become `400`, unknown Pokemon become `404`, throttling becomes `429`, and temporary upstream failures become `503`.
 
-6. Document the public HTTP contract in OpenAPI.
+2. Document the public HTTP contract in OpenAPI.
    Keep route summaries and response schemas explicit, including `translationStatus` on the translated endpoint.
 
-7. Wire the application modules and runtime configuration.
+3. Wire the application modules and runtime configuration.
    Register services in Nest, connect cache TTL and rate-limit configuration through environment variables, and keep the wiring simple and interview-friendly.
 
-8. Add the highest-value end-to-end coverage.
+4. Add the highest-value end-to-end coverage.
    Focus on a small number of HTTP contract checks, including one throttling scenario and the key translated-description fallback behaviors.
 
-9. Finalize delivery documentation.
+5. Finalize delivery documentation.
    Update `README.md` with run instructions and production tradeoffs, then align `docs/final-implementation-decisions.md` with whatever was actually implemented.
 
-10. Review `docs/final-implementation-decisions.md`.
+6. Double check application logging (optional).
+   Revisit structured, low-noise logs near the end only if useful, and make any final adjustments to `debug`, `warn`, or `error` coverage for throttling, provider degradation, fallbacks, and unexpected failures.
+
+7. Review `docs/final-implementation-decisions.md`.
    Remove repetitions, clarify any ambiguous concepts, and make sure the document stays aligned with the actual final state of the implementation.
+
+8. Add a final load-test step.
+   Define and run a focused load or stress check near the end of the project.
+   The expectation is that outbound protection should prevent avoidable `429` responses from `PokéAPI`, `FunTranslations`, and any other externally rate-limited dependency we use, while our own API may return `429` first when local fair-use capacity is exhausted.
+   Details, thresholds, and exact scenarios will be decided later, but this validation must remain visible in the backlog.

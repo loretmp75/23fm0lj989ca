@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { RateLimitExceededError } from './rate-limit-exceeded.error';
 import {
   RateLimitControl,
@@ -26,6 +27,7 @@ type SimpleRateLimitControlOptions = {
 
 export class SimpleRateLimitControl implements RateLimitControl {
   private static readonly maxProviderLength = 100;
+  private readonly logger = new Logger(SimpleRateLimitControl.name);
   private readonly providers: Record<RateLimitProviderName, ProviderPolicy>;
   private readonly reservationsByProvider = new Map<RateLimitProviderName, number[]>();
   private readonly cooldownsByProvider = new Map<RateLimitProviderName, number>();
@@ -63,6 +65,15 @@ export class SimpleRateLimitControl implements RateLimitControl {
     const cooldownUntil = this.cooldownsByProvider.get(reservation.provider);
 
     if (cooldownUntil && currentTime < cooldownUntil) {
+      this.logger.warn({
+        event: 'rate_limit.reserve.rejected_by_cooldown',
+        operation: 'reserve',
+        provider: reservation.provider,
+        outcome: 'rate_limited',
+        cooldownUntil,
+        errorType: RateLimitExceededError.name,
+      });
+
       throw new RateLimitExceededError(reservation.provider);
     }
 
@@ -77,11 +88,31 @@ export class SimpleRateLimitControl implements RateLimitControl {
     );
 
     if (reservationsInWindow.length >= policy.limit) {
+      this.logger.warn({
+        event: 'rate_limit.reserve.rejected_by_window',
+        operation: 'reserve',
+        provider: reservation.provider,
+        outcome: 'rate_limited',
+        limit: policy.limit,
+        windowMs: policy.windowMs,
+        reservationsInWindow: reservationsInWindow.length,
+        errorType: RateLimitExceededError.name,
+      });
+
       throw new RateLimitExceededError(reservation.provider);
     }
 
     reservationsInWindow.push(currentTime);
     this.reservationsByProvider.set(reservation.provider, reservationsInWindow);
+
+    this.logger.debug({
+      event: 'rate_limit.reserve.granted',
+      operation: 'reserve',
+      provider: reservation.provider,
+      limit: policy.limit,
+      windowMs: policy.windowMs,
+      reservationsInWindow: reservationsInWindow.length,
+    });
   }
 
   async registerCooldown(cooldown: RateLimitCooldownRegistration): Promise<void> {
@@ -102,6 +133,14 @@ export class SimpleRateLimitControl implements RateLimitControl {
     const cooldownUntil = this.now() + cooldown.retryAfterSeconds * 1_000;
 
     this.cooldownsByProvider.set(cooldown.provider, cooldownUntil);
+
+    this.logger.debug({
+      event: 'rate_limit.cooldown.registered',
+      operation: 'registerCooldown',
+      provider: cooldown.provider,
+      retryAfterSeconds: cooldown.retryAfterSeconds,
+      cooldownUntil,
+    });
   }
 
   private assertProviderName(provider: string): void {

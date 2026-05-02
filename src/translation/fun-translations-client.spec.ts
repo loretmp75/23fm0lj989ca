@@ -178,7 +178,7 @@ describe('FunTranslationsClient', () => {
       json: async () => {
         throw new Error('invalid json');
       },
-    } as Response);
+    } satisfies Partial<Response> as unknown as Response);
 
     await expect(
       client.translate({
