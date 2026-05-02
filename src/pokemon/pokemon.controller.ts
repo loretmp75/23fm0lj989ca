@@ -17,13 +17,41 @@ import {
   ApiTags,
   ApiTooManyRequestsResponse,
 } from '@nestjs/swagger';
+import { SchemaObject } from '@nestjs/swagger/dist/interfaces/open-api-spec.interface';
 import { RateLimitExceededError } from '../rate-limit/rate-limit-exceeded.error';
 import { RateLimitedProvider } from '../rate-limit/rate-limited-provider';
+import { TranslationStatus } from '../translation/translation-status';
 import { PokeApiPokemonNotFoundError } from './poke-api-pokemon-not-found.error';
 import { PokeApiRateLimitedError } from './poke-api-rate-limited.error';
 import { PokeApiUnavailableError } from './poke-api-unavailable.error';
 import { ParsePokemonNamePipe } from './parse-pokemon-name.pipe';
 import { PokemonQueryService } from './pokemon-query-service';
+
+const basicPokemonResponseSchema: SchemaObject = {
+  type: 'object',
+  properties: {
+    name: { type: 'string' },
+    description: { type: 'string' },
+    habitat: { type: 'string', nullable: true },
+    isLegendary: { type: 'boolean' },
+  },
+  required: ['name', 'description', 'habitat', 'isLegendary'],
+};
+
+const translatedPokemonResponseSchema: SchemaObject = {
+  type: 'object',
+  properties: {
+    ...(basicPokemonResponseSchema.properties ?? {}),
+    translationStatus: {
+      type: 'string',
+      enum: Object.values(TranslationStatus),
+    },
+  },
+  required: [
+    ...(basicPokemonResponseSchema.required ?? []),
+    'translationStatus',
+  ],
+};
 
 @Controller('pokemon')
 @ApiTags('Pokemon')
@@ -33,7 +61,10 @@ export class PokemonController {
   @Get(':name')
   @ApiOperation({ summary: 'Returns the basic information for a Pokemon' })
   @ApiParam({ name: 'name', type: String })
-  @ApiOkResponse({ description: 'The basic Pokemon information.' })
+  @ApiOkResponse({
+    description: 'The basic Pokemon information.',
+    schema: basicPokemonResponseSchema,
+  })
   @ApiBadRequestResponse({ description: 'The Pokemon identifier is invalid.' })
   @ApiNotFoundResponse({ description: 'The Pokemon was not found.' })
   @ApiTooManyRequestsResponse({
@@ -55,7 +86,10 @@ export class PokemonController {
     summary: 'Returns the translated information for a Pokemon',
   })
   @ApiParam({ name: 'name', type: String })
-  @ApiOkResponse({ description: 'The translated Pokemon information.' })
+  @ApiOkResponse({
+    description: 'The translated Pokemon information.',
+    schema: translatedPokemonResponseSchema,
+  })
   @ApiBadRequestResponse({ description: 'The Pokemon identifier is invalid.' })
   @ApiNotFoundResponse({ description: 'The Pokemon was not found.' })
   @ApiTooManyRequestsResponse({
