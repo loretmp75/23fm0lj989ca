@@ -188,7 +188,7 @@ describe('Pokemon HTTP API (e2e)', () => {
         type: 'object',
         properties: {
           name: { type: 'string' },
-          description: { type: 'string' },
+          description: { type: 'string', nullable: true },
           habitat: { type: 'string', nullable: true },
           isLegendary: { type: 'boolean' },
         },
@@ -239,6 +239,19 @@ describe('Pokemon HTTP API (e2e)', () => {
         expect(lookupPokemonSpy).not.toHaveBeenCalled();
       },
     );
+
+    it('returns 400 for /pokemon/translated without treating translated as the basic endpoint name', async () => {
+      const basicEndpointSpy = jest.spyOn(pokemonQueryService, 'getPokemon');
+      const translatedEndpointSpy = jest.spyOn(
+        pokemonQueryService,
+        'getTranslatedPokemon',
+      );
+
+      await request(app.getHttpServer()).get('/pokemon/translated').expect(400);
+
+      expect(basicEndpointSpy).not.toHaveBeenCalled();
+      expect(translatedEndpointSpy).not.toHaveBeenCalled();
+    });
 
     it('returns 404 when the translated endpoint receives an unknown pokemon', async () => {
       jest
@@ -329,6 +342,33 @@ describe('Pokemon HTTP API (e2e)', () => {
       },
     );
 
+    it('returns 200 with description null and DescriptionMissing when no English description is available', async () => {
+      jest
+        .spyOn(pokeApiClient, 'lookupPokemon')
+        .mockResolvedValue(createPokemonLookupResult());
+      jest
+        .spyOn(pokeApiClient, 'fetchPokemonSpecies')
+        .mockResolvedValue(
+          createPokemonSpeciesResult({
+            description: null,
+          }),
+        );
+      const translateSpy = jest.spyOn(funTranslationsClient, 'translate');
+
+      await request(app.getHttpServer())
+        .get('/pokemon/translated/mewtwo')
+        .expect(200)
+        .expect({
+          name: 'mewtwo',
+          description: null,
+          habitat: 'rare',
+          isLegendary: true,
+          translationStatus: TranslationStatus.DescriptionMissing,
+        });
+
+      expect(translateSpy).not.toHaveBeenCalled();
+    });
+
     it('documents GET /pokemon/translated/{name} in OpenAPI with the expected summary and status codes', async () => {
       const response = await request(app.getHttpServer())
         .get('/docs-json')
@@ -366,7 +406,7 @@ describe('Pokemon HTTP API (e2e)', () => {
         type: 'object',
         properties: {
           name: { type: 'string' },
-          description: { type: 'string' },
+          description: { type: 'string', nullable: true },
           habitat: { type: 'string', nullable: true },
           isLegendary: { type: 'boolean' },
           translationStatus: {
