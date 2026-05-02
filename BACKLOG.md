@@ -69,6 +69,14 @@
   Final adjustments are now in place for `warn` and `error` coverage around
   provider throttling, provider degradation, bootstrap visibility, and
   unexpected failures.
+- Add a final load-test step.
+  A focused final load/stress validation was defined and executed through four
+  explicit runs covering warm cache behavior, cold cache behavior, translation
+  fallback under load, and intentional saturation of the local `PokéAPI`
+  budget. The final run produced repeatable `429` responses from our own API,
+  confirming that local outbound protection can reject requests before
+  generating avoidable upstream traffic. The run setup, conditions, and results
+  are documented in the standalone load-test workspace.
 
 ## Next
 
@@ -81,8 +89,3 @@
    The document is much longer than needed, still contains future-tense sections
    and planned verifications, and should be reduced to concise statements that
    match what is truly implemented.
-
-3. Add a final load-test step.
-   Define and run a focused load or stress check near the end of the project.
-   The expectation is that outbound protection should prevent avoidable `429` responses from `PokéAPI`, `FunTranslations`, and any other externally rate-limited dependency we use, while our own API may return `429` first when local fair-use capacity is exhausted.
-   Details, thresholds, and exact scenarios will be decided later, but this validation must remain visible in the backlog.
