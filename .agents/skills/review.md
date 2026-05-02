@@ -1,5 +1,3 @@
-
-
 ---
 name: review
 description: Review code and tests for bugs, quality issues, and maintainability. Use after implementation is complete.

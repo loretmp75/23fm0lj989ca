@@ -1,5 +1,3 @@
-
-
 ---
 name: qa-review
 description: Validate test quality and completeness. Use when tests are non-trivial or you have doubts about their robustness.
