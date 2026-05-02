@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Controller,
   Get,
   HttpException,
@@ -9,6 +10,7 @@ import {
 } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
+  ApiExcludeEndpoint,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
@@ -31,7 +33,7 @@ const basicPokemonResponseSchema: SchemaObject = {
   type: 'object',
   properties: {
     name: { type: 'string' },
-    description: { type: 'string' },
+    description: { type: 'string', nullable: true },
     habitat: { type: 'string', nullable: true },
     isLegendary: { type: 'boolean' },
   },
@@ -57,6 +59,15 @@ const translatedPokemonResponseSchema: SchemaObject = {
 @ApiTags('Pokemon')
 export class PokemonController {
   constructor(private readonly pokemonQueryService: PokemonQueryService) {}
+
+  // This route exists only to prevent `GET /pokemon/:name` from matching
+  // `/pokemon/translated` and shadowing the translated endpoint contract.
+  @Get('translated')
+  @ApiExcludeEndpoint()
+  @ApiBadRequestResponse({ description: 'The Pokemon identifier is invalid.' })
+  getTranslatedPokemonWithoutName() {
+    throw new BadRequestException('The Pokemon identifier is invalid.');
+  }
 
   @Get(':name')
   @ApiOperation({ summary: 'Returns the basic information for a Pokemon' })
