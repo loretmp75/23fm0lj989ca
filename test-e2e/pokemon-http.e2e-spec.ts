@@ -10,6 +10,7 @@ import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 
+import { AppModule } from '../src/app.module';
 import { configureOpenApi } from '../src/openapi';
 import { PokeApiClient } from '../src/pokemon/poke-api-client';
 import { PokeApiPokemonNotFoundError } from '../src/pokemon/poke-api-pokemon-not-found.error';
@@ -17,7 +18,6 @@ import { PokeApiPokemonSpeciesResult } from '../src/pokemon/poke-api-client';
 import { PokeApiPokemonLookupResult } from '../src/pokemon/poke-api-client';
 import { PokeApiRateLimitedError } from '../src/pokemon/poke-api-rate-limited.error';
 import { PokeApiUnavailableError } from '../src/pokemon/poke-api-unavailable.error';
-import { PokemonModule } from '../src/pokemon/pokemon.module';
 import { PokemonQueryService } from '../src/pokemon/pokemon-query-service';
 import { RateLimitExceededError } from '../src/rate-limit/rate-limit-exceeded.error';
 import { RateLimitedProvider } from '../src/rate-limit/rate-limited-provider';
@@ -35,7 +35,7 @@ describe('Pokemon HTTP API (e2e)', () => {
 
   beforeEach(async () => {
     const moduleRef = await Test.createTestingModule({
-      imports: [PokemonModule],
+      imports: [AppModule],
     }).compile();
 
     app = moduleRef.createNestApplication();
