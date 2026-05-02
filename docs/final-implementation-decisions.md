@@ -75,7 +75,9 @@ pokemons["mewtwo"] = {
 - When the translated endpoint finds a `not_requested` state in cache, it attempts translation, updates the cache, and responds with the updated status
 - The cache and the split `PokeApiClient` flow are adopted both to reduce latency and to better respect provider policies, especially the `PokéAPI` Fair Use Policy
 - The same choice is expected to improve perceived responsiveness and theoretical throughput by avoiding repeated upstream work when some lookup state is already available locally
-- The cache TTL will be `24 hours`, configurable through an environment variable
+- The cache TTL default is hard coded to `24 hours` in the module wiring for simplicity
+- The `24 hours` value is a pragmatic and arbitrary POC choice: the important design point for this challenge is introducing the cache and its incremental reuse, not fine tuning cache operations
+- In production, the cache TTL should preferably be declared externally instead of being kept hard coded in the application wiring
 - The final POC will not expose a dedicated cache invalidation endpoint or admin operation; cache refresh will happen through TTL expiry or process restart, and manual invalidation is intentionally left as a production-oriented evolution
 - The final solution will not use `Redis`; the cache will remain local to the application process
 - `TranslationService` will remain responsible for selecting the translation rule to apply based on Pokemon context
@@ -216,14 +218,15 @@ flowchart LR
 ### Logging And Observability
 
 - The final implementation will include application logging with coherent log levels used intentionally rather than arbitrarily
-- Logs will be structured in `JSON` format so they are easier to read, filter, and analyze
+- Logs will use structured event payloads so they can be easily filtered, analyzed, and persisted in `JSON` form by a suitable logging provider
 - Structured fields will be preferred over free-form strings so logs remain queryable in a real aggregation system
 - `debug` logs will be reserved for internal orchestration decisions such as cache hit or miss, incremental hydration steps, and translation-attempt decisions
 - `info` logs will be reserved for startup visibility and a very small number of relevant application lifecycle events
 - `warn` logs will be used for throttling, temporary upstream degradation, and business fallbacks such as returning the original description because translation could not be completed
 - `error` logs will be used for unexpected failures or dependency errors that prevent the intended behavior from being completed
-- In the POC, logs may be emitted to console
-- The chosen library will take into account the possibility of future integration with an external logging system without rewriting application code
+- In this POC, log events are emitted through the default `NestJS` logger for simplicity
+- The emitted log payloads are still structured and compatible with collection or serialization by a provider that persists them in `JSON` format
+- A production-oriented logging provider or adapter could be introduced later without rewriting the application event shapes
 - In production, alerts should also be configured for persistent or anomalous error patterns, especially toward external providers
 
 ## Declared Tradeoffs

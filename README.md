@@ -47,7 +47,9 @@ npm run build
 npm run start:dev
 ```
 
-The application listens on port `5000` by default and reads configuration from `.env`.
+In this repository, local development currently defaults to port `5001` because
+port `5000` is already occupied in the developer environment. The application
+still reads configuration from `.env`, so `PORT` can be changed when needed.
 
 ### Docker Run
 
