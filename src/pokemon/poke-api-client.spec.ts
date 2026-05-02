@@ -81,7 +81,9 @@ describe('PokeApiClient', () => {
     });
 
     it('propagates a local rate-limit rejection before any HTTP call is attempted', async () => {
-      const rateLimitExceededError = new RateLimitExceededError();
+      const rateLimitExceededError = new RateLimitExceededError(
+        RateLimitedProvider.PokeApi,
+      );
 
       rateLimitControl.reserve.mockRejectedValueOnce(rateLimitExceededError);
 

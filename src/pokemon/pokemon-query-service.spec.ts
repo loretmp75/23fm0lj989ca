@@ -5,6 +5,7 @@ import {
   PokemonTranslationCacheState,
 } from '../cache/pokemon-cache';
 import { RateLimitExceededError } from '../rate-limit/rate-limit-exceeded.error';
+import { RateLimitedProvider } from '../rate-limit/rate-limited-provider';
 import {
   PokeApiClient,
   PokeApiPokemonLookupResult,
@@ -221,7 +222,9 @@ describe('PokemonQueryService', () => {
 
     it('propagates RateLimitExceededError', async () => {
       pokemonCache.get.mockResolvedValue(null);
-      pokeApiClient.lookupPokemon.mockRejectedValue(new RateLimitExceededError());
+      pokeApiClient.lookupPokemon.mockRejectedValue(
+        new RateLimitExceededError(RateLimitedProvider.PokeApi),
+      );
 
       await expect(service.getPokemon('mewtwo')).rejects.toBeInstanceOf(
         RateLimitExceededError,
