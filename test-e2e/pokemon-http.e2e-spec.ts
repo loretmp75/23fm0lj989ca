@@ -174,6 +174,27 @@ describe('Pokemon HTTP API (e2e)', () => {
         }),
       );
     });
+
+    it('documents the GET /pokemon/{name} 200 response schema in OpenAPI', async () => {
+      const response = await request(app.getHttpServer())
+        .get('/docs-json')
+        .expect(200);
+
+      expect(
+        response.body.paths['/pokemon/{name}'].get.responses['200'].content[
+          'application/json'
+        ].schema,
+      ).toEqual({
+        type: 'object',
+        properties: {
+          name: { type: 'string' },
+          description: { type: 'string' },
+          habitat: { type: 'string', nullable: true },
+          isLegendary: { type: 'boolean' },
+        },
+        required: ['name', 'description', 'habitat', 'isLegendary'],
+      });
+    });
   });
 
   describe('GET /pokemon/translated/:name', () => {
@@ -331,6 +352,36 @@ describe('Pokemon HTTP API (e2e)', () => {
           ]),
         }),
       );
+    });
+
+    it('documents the GET /pokemon/translated/{name} 200 response schema in OpenAPI', async () => {
+      const response = await request(app.getHttpServer())
+        .get('/docs-json')
+        .expect(200);
+
+      expect(
+        response.body.paths['/pokemon/translated/{name}'].get.responses['200']
+          .content['application/json'].schema,
+      ).toEqual({
+        type: 'object',
+        properties: {
+          name: { type: 'string' },
+          description: { type: 'string' },
+          habitat: { type: 'string', nullable: true },
+          isLegendary: { type: 'boolean' },
+          translationStatus: {
+            type: 'string',
+            enum: Object.values(TranslationStatus),
+          },
+        },
+        required: [
+          'name',
+          'description',
+          'habitat',
+          'isLegendary',
+          'translationStatus',
+        ],
+      });
     });
   });
 });
