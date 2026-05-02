@@ -178,6 +178,18 @@ describe('TranslationService', () => {
       translationStatus: TranslationStatus.TemporarilyUnavailable,
     });
   });
+
+  it('rethrows when rate limit exhaustion belongs to a different provider', async () => {
+    const rateLimitExceededError = new RateLimitExceededError(
+      RateLimitedProvider.PokeApi,
+    );
+
+    funTranslationsClient.translate.mockRejectedValue(rateLimitExceededError);
+
+    await expect(
+      service.translateDescription(createTranslationContext()),
+    ).rejects.toBe(rateLimitExceededError);
+  });
 });
 
 function createTranslationContext(
