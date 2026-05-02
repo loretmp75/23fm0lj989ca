@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { RateLimitControl } from '../rate-limit/rate-limit-control';
 import { RateLimitedProvider } from '../rate-limit/rate-limited-provider';
 import { FunTranslationsRateLimitedError } from './fun-translations-rate-limited.error';
@@ -19,6 +20,7 @@ type FunTranslationsClientOptions = {
 
 export class FunTranslationsClient {
   private static readonly baseUrl = 'https://api.funtranslations.mercxry.me/v1';
+  private readonly logger = new Logger(FunTranslationsClient.name);
 
   /**
    * Creates a client dedicated to the FunTranslations API.
@@ -84,10 +86,29 @@ export class FunTranslationsClient {
           });
         }
 
+        this.logger.warn({
+          event: 'funtranslations.translate.rate_limited',
+          operation: 'translate',
+          provider: RateLimitedProvider.FunTranslations,
+          translator: request.translator,
+          statusCode: 429,
+          retryAfterSeconds,
+          errorType: FunTranslationsRateLimitedError.name,
+        });
+
         throw new FunTranslationsRateLimitedError();
       }
 
       if (!response.ok) {
+        this.logger.warn({
+          event: 'funtranslations.translate.unavailable',
+          operation: 'translate',
+          provider: RateLimitedProvider.FunTranslations,
+          translator: request.translator,
+          statusCode: response.status,
+          errorType: FunTranslationsUnavailableError.name,
+        });
+
         throw new FunTranslationsUnavailableError();
       }
 
@@ -107,6 +128,14 @@ export class FunTranslationsClient {
       ) {
         throw error;
       }
+
+      this.logger.error({
+        event: 'funtranslations.translate.failed',
+        operation: 'translate',
+        provider: RateLimitedProvider.FunTranslations,
+        translator: request.translator,
+        errorType: error instanceof Error ? error.name : 'UnknownError',
+      });
 
       throw new FunTranslationsUnavailableError();
     }

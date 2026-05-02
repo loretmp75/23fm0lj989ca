@@ -259,7 +259,7 @@ export class PokeApiClient {
         throw error;
       }
 
-      this.logger.warn({
+      this.logger.error({
         event: 'pokeapi.request.failed',
         operation,
         provider: RateLimitedProvider.PokeApi,
