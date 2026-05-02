@@ -1,7 +1,9 @@
 import { BadRequestException, Injectable, PipeTransform } from '@nestjs/common';
-
-const MAX_POKEMON_NAME_LENGTH = 100;
-const POKEMON_NAME_PATTERN = /^[A-Za-z0-9_-]+$/;
+import {
+  INVALID_POKEMON_NAME_MESSAGE,
+  MAX_POKEMON_NAME_LENGTH,
+  POKEMON_NAME_PATTERN,
+} from './pokemon-name';
 
 @Injectable()
 export class ParsePokemonNamePipe implements PipeTransform<string, string> {
@@ -12,9 +14,7 @@ export class ParsePokemonNamePipe implements PipeTransform<string, string> {
       value.length > MAX_POKEMON_NAME_LENGTH ||
       !POKEMON_NAME_PATTERN.test(value)
     ) {
-      throw new BadRequestException(
-        'Pokemon name must be a non-empty string up to 100 characters long and contain only letters, numbers, "-" or "_"',
-      );
+      throw new BadRequestException(INVALID_POKEMON_NAME_MESSAGE);
     }
 
     return value;

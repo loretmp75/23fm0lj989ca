@@ -147,9 +147,12 @@ export class FunTranslationsClient {
         return 'yoda';
       case TranslatorType.Shakespeare:
         return 'shakespeare';
-    }
+      default: {
+        const exhaustiveTranslator: never = translator;
 
-    throw new Error('Translator must be one of: yoda, shakespeare');
+        throw new Error(`Unhandled translator: ${String(exhaustiveTranslator)}`);
+      }
+    }
   }
 
   private assertRequest(request: FunTranslationsRequest): void {

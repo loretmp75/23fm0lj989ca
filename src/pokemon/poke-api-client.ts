@@ -4,6 +4,11 @@ import { RateLimitedProvider } from '../rate-limit/rate-limited-provider';
 import { PokeApiPokemonNotFoundError } from './poke-api-pokemon-not-found.error';
 import { PokeApiRateLimitedError } from './poke-api-rate-limited.error';
 import { PokeApiUnavailableError } from './poke-api-unavailable.error';
+import {
+  INVALID_POKEMON_NAME_MESSAGE,
+  MAX_POKEMON_NAME_LENGTH,
+  POKEMON_NAME_PATTERN,
+} from './pokemon-name';
 
 type PokeApiClientOptions = {
   fetch?: typeof fetch;
@@ -50,8 +55,6 @@ type PokemonSpeciesResponse = {
 
 export class PokeApiClient {
   private static readonly baseUrl = 'https://pokeapi.co/api/v2';
-  private static readonly maxPokemonNameLength = 100;
-  private static readonly pokemonNamePattern = /^[A-Za-z0-9_-]+$/;
   private readonly logger = new Logger(PokeApiClient.name);
 
   /**
@@ -292,12 +295,10 @@ export class PokeApiClient {
     if (
       typeof name !== 'string' ||
       name.trim().length === 0 ||
-      name.length > PokeApiClient.maxPokemonNameLength ||
-      !PokeApiClient.pokemonNamePattern.test(name)
+      name.length > MAX_POKEMON_NAME_LENGTH ||
+      !POKEMON_NAME_PATTERN.test(name)
     ) {
-      throw new Error(
-        'Pokemon name must be a non-empty string up to 100 characters long and contain only letters, numbers, "-" or "_"',
-      );
+      throw new Error(INVALID_POKEMON_NAME_MESSAGE);
     }
   }
 
