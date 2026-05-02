@@ -39,7 +39,9 @@ The goal is to clearly distinguish between:
 ### External Service Integration
 
 - `PokéAPI` will remain the source of Pokemon data required by the brief
-- To resolve a public Pokemon identifier robustly, the `PokeApiClient` will call `GET /pokemon/{id or name}` first and then follow the returned species reference with `GET /pokemon-species/{id or name}`
+- `PokeApiClient` will expose the two `PokéAPI` lookup steps separately, so `PokemonQueryService` can orchestrate them explicitly instead of always forcing a full two-call hydration
+- The first public step will resolve the requested Pokemon identifier and expose the species reference returned by `GET /pokemon/{id or name}`
+- The second public step will follow the species reference with `GET /pokemon-species/{id or name}` and normalize the fields needed by the application
 - Calling `pokemon-species/{name}` directly was considered, but the final POC will avoid assuming that every public Pokemon identifier always matches a canonical species identifier
 - The Pokemon description will be extracted from the first English element in the `flavor_text_entries` array of the `pokemon-species` endpoint; if no English entry exists, the description will be treated as absent
 - The description text will be normalized by removing control characters (`\n`, `\f`, `\r`) and collapsing repeated whitespace; this is an acceptable simplification for a flat string field in a JSON API, while in production it might be preferable to preserve meaningful line breaks if the text is rendered with structure
@@ -53,8 +55,10 @@ The goal is to clearly distinguish between:
 pokemons = {};
 pokemons["mewtwo"] = {
   name: "mewtwo",
-  description: {
-    status: "not_translated" | "translated" | "temporarily_unavailable" | "description_missing",
+  speciesUrl: "https://pokeapi.co/api/v2/pokemon-species/150/",
+  originalDescription: "It was created by a scientist after years of horrific gene splicing and DNA engineering experiments.",
+  translatedDescription: {
+    status: "not_requested" | "translated" | "temporarily_unavailable",
     text: string | null
   },
   habitat: "rare",
@@ -63,16 +67,20 @@ pokemons["mewtwo"] = {
 ```
 
 - The cache will be populated on first access with the information available at that moment, and updated later when some data is still missing
-- `not_translated` is an internal cache state: it indicates that a description is present but translation has not been attempted yet; it is never exposed in the API response
+- The cache is intentionally incremental: it stores reusable upstream state as soon as it becomes available, so later requests can complete only the missing work instead of repeating the whole provider flow
+- The cache model will keep the original description separate from the translated one, so the basic endpoint can always return the standard text without being polluted by a later translated write
+- `speciesUrl` is kept as internal orchestration data that allows `PokemonQueryService` to resume hydration efficiently when only the first `PokéAPI` step is already known
+- `not_requested` is an internal cache state: it indicates that an original description is present but translation has not been attempted yet; it is never exposed in the API response
 - `description_missing`, `translated`, and `temporarily_unavailable` are the only values returned to clients through the `translationStatus` field of the translated endpoint
-- When the translated endpoint finds a `not_translated` state in cache, it attempts translation, updates the cache, and responds with the updated status
-- The cache will be adopted both to reduce latency and to better respect provider policies, especially the `PokéAPI` Fair Use Policy
+- When the translated endpoint finds a `not_requested` state in cache, it attempts translation, updates the cache, and responds with the updated status
+- The cache and the split `PokeApiClient` flow are adopted both to reduce latency and to better respect provider policies, especially the `PokéAPI` Fair Use Policy
+- The same choice is expected to improve perceived responsiveness and theoretical throughput by avoiding repeated upstream work when some lookup state is already available locally
 - The cache TTL will be `24 hours`, configurable through an environment variable
 - The final POC will not expose a dedicated cache invalidation endpoint or admin operation; cache refresh will happen through TTL expiry or process restart, and manual invalidation is intentionally left as a production-oriented evolution
 - The final solution will not use `Redis`; the cache will remain local to the application process
 - `TranslationService` will remain responsible for selecting the translation rule to apply based on Pokemon context
 - `TranslationService` will coordinate translation requests and will use `FunTranslationsClient` for the actual outbound translation call
-- `PokemonQueryService` will decide when a Pokemon description is absent and will return `translationStatus = description_missing` without calling `TranslationService`
+- `PokemonQueryService` will decide when a Pokemon original description is absent and will return `translationStatus = description_missing` without calling `TranslationService`
 - `PokeApiClient` will remain responsible for outbound calls to `PokéAPI`
 - `FunTranslationsClient` will remain responsible for outbound calls to `FunTranslations`
 - To avoid tying the interface too tightly to the current rules only, `TranslationService` will receive an application context object modeled as `TranslationContext`, including at least description, habitat, and `isLegendary`, while leaving room for future extensions without changing the service contract
@@ -92,7 +100,7 @@ type TranslationContext = {
 - `Rate Limit Control` will coordinate outbound calls to external providers so that configured limits are respected even under concurrent load; for example, if an API allows at most five calls per minute, the application must never issue more than five calls in that minute, even when many requests arrive at the same time
 - Provider-facing services will consult `Rate Limit Control` before each outbound call; if no local capacity is available, `Rate Limit Control` will raise a `RateLimitExceededError` and the outbound call will not be attempted
 - A single `Rate Limit Control` reservation will correspond to exactly one real outbound HTTP call
-- Because the `PokéAPI` lookup flow requires two sequential upstream calls, `PokeApiClient` will reserve capacity twice, once before `/pokemon/{id or name}` and once before `/pokemon-species/{id or name}`
+- Because the `PokéAPI` lookup flow is split into two sequential upstream calls, each public `PokeApiClient` step will reserve capacity only for the outbound HTTP call it is about to make
 - If the first `PokéAPI` call succeeds but the second reservation is rejected, the operation will fail without returning a partial Pokemon payload; this keeps the public API contract explicit and avoids ambiguous partial responses in the POC
 - No general rate limit will be introduced on our own API in the POC
 - To limit impact on the Pokemon data provider, an in-memory outbound control will prevent exceeding the configured limit of `60` requests per minute toward `PokéAPI`
@@ -105,29 +113,27 @@ flowchart LR
     Controller[PokemonController] --> Query[PokemonQueryService]
     Query --> Cache[PokemonCacheService]
     Query --> Strategy[TranslationService]
-    Query --> PokemonApi[PokeApiClient]
+    Query --> PokemonLookup[PokeApiClient lookupPokemon]
+    Query --> SpeciesLookup[PokeApiClient fetchSpeciesDetails]
     Strategy --> TranslationApi[FunTranslationsClient]
-    PokemonApi --> RateLimit[Rate Limit Control]
+    PokemonLookup --> RateLimit[Rate Limit Control]
+    SpeciesLookup --> RateLimit
     TranslationApi --> RateLimit
-    PokemonApi --> PokeAPI[PokéAPI]
+    PokemonLookup --> PokeAPI[PokéAPI /pokemon]
+    SpeciesLookup --> PokeAPI2[PokéAPI /pokemon-species]
     TranslationApi --> FunTranslations[FunTranslations]
 ```
 
-The following diagram summarizes the shared pattern used for outbound calls to external providers.
+The following representative flow highlights one incremental-cache path for the translated endpoint: base Pokemon data is already cached, while the translated description is not yet available.
 
 ```mermaid
 flowchart LR
-    Request[Incoming request] --> Validation{Identifier valid?}
-    Validation -- No --> BadRequest[Return 400 Bad Request]
-    Validation -- Yes --> Caller[Caller component]
-    Caller --> Provider[Provider-facing service]
-    Provider --> Limit{Slot available in Rate Limit Control?}
-    Limit -- No --> LocalLimit[Raise RateLimitExceededError]
-    Limit -- Yes --> External[Call external API]
-    External --> Result{Provider response}
-    Result -- 2xx --> Success[Return normalized data]
-    Result -- 429 --> UpstreamLimit[Raise upstream rate-limit exception]
-    Result -- Other error --> ProviderError[Raise upstream provider exception]
+    Request[GET /pokemon/translated/:name] --> CacheRead[Read Pokemon cache]
+    CacheRead --> CacheState{Base data present and translatedDescription = not_requested?}
+    CacheState -- No --> OtherPath[Follow another query path]
+    CacheState -- Yes --> Translate[Call TranslationService]
+    Translate --> CacheUpdate[Update only translatedDescription in cache]
+    CacheUpdate --> Response[Return translated response]
 ```
 
 ### Error Handling And Fallback
@@ -175,8 +181,8 @@ flowchart LR
 
 #### Cache flow
 
-- We will verify that when cache contains state `not_translated`, the translated endpoint attempts translation, updates the cache, and returns `translationStatus = translated`
-- We will verify that when cache contains state `not_translated` and outbound budget is exhausted, the response uses the standard description with `translationStatus = temporarily_unavailable`
+- We will verify that when cache contains state `not_requested`, the translated endpoint attempts translation, updates the cache, and returns `translationStatus = translated`
+- We will verify that when cache contains state `not_requested` and outbound budget is exhausted, the response uses the standard description with `translationStatus = temporarily_unavailable`
 - We will verify that when cache contains state `translated`, the translated endpoint does not call `FunTranslations` and returns the already stored text
 - We will verify that when cache contains state `temporarily_unavailable` and outbound budget is available, translation is retried, cache is updated, and the new description is returned
 - We will verify that when cache contains state `temporarily_unavailable` and budget is exhausted, the already stored standard text is returned without new provider calls
