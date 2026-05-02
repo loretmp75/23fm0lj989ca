@@ -3,7 +3,7 @@ import {
   Cache,
   PokemonCache,
   PokemonCacheEntry,
-  PokemonDescriptionCacheState,
+  PokemonTranslationCacheState,
 } from './pokemon-cache';
 import { SimplePokemonCacheService } from './simple-pokemon-cache-service';
 
@@ -277,7 +277,7 @@ describe('SimplePokemonCacheService', () => {
   });
 
   describe('pokemon cache contract', () => {
-    it('stores and retrieves a typed pokemon cache entry', async () => {
+    it('stores and retrieves a partial pokemon cache entry for incremental hydration', async () => {
       const pokemonCache: PokemonCache = new SimplePokemonCacheService<PokemonCacheEntry>({
         ttlSeconds: 60,
         now: () => 1_000,
@@ -285,11 +285,34 @@ describe('SimplePokemonCacheService', () => {
 
       const entry: PokemonCacheEntry = {
         name: 'mewtwo',
+        speciesUrl: 'https://pokeapi.co/api/v2/pokemon-species/150/',
+        habitat: null,
+        isLegendary: null,
+        originalDescription: null,
+        translatedDescription: null,
+      };
+
+      await pokemonCache.set('pokemon:mewtwo', entry);
+
+      await expect(pokemonCache.get('pokemon:mewtwo')).resolves.toEqual(entry);
+    });
+
+    it('stores and retrieves a base pokemon cache entry whose translation has not been requested yet', async () => {
+      const pokemonCache: PokemonCache = new SimplePokemonCacheService<PokemonCacheEntry>({
+        ttlSeconds: 60,
+        now: () => 1_000,
+      });
+
+      const entry: PokemonCacheEntry = {
+        name: 'mewtwo',
+        speciesUrl: 'https://pokeapi.co/api/v2/pokemon-species/150/',
         habitat: 'rare',
         isLegendary: true,
-        description: {
-          status: PokemonDescriptionCacheState.NotTranslated,
-          text: 'It was created by a scientist after years of horrific gene splicing.',
+        originalDescription:
+          'It was created by a scientist after years of horrific gene splicing.',
+        translatedDescription: {
+          status: PokemonTranslationCacheState.NotRequested,
+          text: null,
         },
       };
 

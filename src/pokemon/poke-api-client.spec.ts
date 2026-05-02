@@ -26,148 +26,150 @@ describe('PokeApiClient', () => {
     });
   });
 
-  it('reserves outbound capacity before calling the pokemon endpoint', async () => {
-    fetchMock
-      .mockResolvedValueOnce({
+  describe('lookupPokemon', () => {
+    it('reserves outbound capacity before calling the pokemon endpoint', async () => {
+      fetchMock.mockResolvedValueOnce({
         ok: true,
         json: async () => ({
           name: 'mewtwo',
           species: {
-            name: 'mewtwo',
             url: 'https://pokeapi.co/api/v2/pokemon-species/150/',
           },
         }),
-      } as Response)
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({
-          habitat: {
-            name: 'rare',
-          },
-          is_legendary: true,
-          flavor_text_entries: [
-            {
-              flavor_text:
-                'It was created by\na scientist after\nyears of horrific\fgene splicing and\nDNA engineering\nexperiments.',
-              language: {
-                name: 'en',
-              },
-            },
-          ],
-        }),
       } as Response);
 
-    await client.fetchPokemon({ name: 'mewtwo' });
+      await client.lookupPokemon({ name: 'mewtwo' });
 
-    expect(rateLimitControl.reserve).toHaveBeenNthCalledWith(1, {
-      provider: RateLimitedProvider.PokeApi,
+      expect(rateLimitControl.reserve).toHaveBeenCalledWith({
+        provider: RateLimitedProvider.PokeApi,
+      });
+      expect(fetchMock).toHaveBeenCalledWith(
+        'https://pokeapi.co/api/v2/pokemon/mewtwo',
+        expect.any(Object),
+      );
     });
-    expect(fetchMock).toHaveBeenNthCalledWith(
-      1,
-      'https://pokeapi.co/api/v2/pokemon/mewtwo',
-      expect.any(Object),
-    );
-  });
 
-  it('reserves outbound capacity again before calling the species endpoint', async () => {
-    fetchMock
-      .mockResolvedValueOnce({
+    it('returns the resolved pokemon name and species url from the pokemon payload', async () => {
+      fetchMock.mockResolvedValueOnce({
         ok: true,
         json: async () => ({
           name: 'mewtwo',
           species: {
-            name: 'mewtwo',
             url: 'https://pokeapi.co/api/v2/pokemon-species/150/',
           },
         }),
-      } as Response)
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({
-          habitat: {
-            name: 'rare',
-          },
-          is_legendary: true,
-          flavor_text_entries: [],
-        }),
       } as Response);
 
-    await client.fetchPokemon({ name: 'mewtwo' });
-
-    expect(rateLimitControl.reserve).toHaveBeenNthCalledWith(2, {
-      provider: RateLimitedProvider.PokeApi,
-    });
-    expect(fetchMock).toHaveBeenNthCalledWith(
-      2,
-      'https://pokeapi.co/api/v2/pokemon-species/150/',
-      expect.any(Object),
-    );
-  });
-
-  it('uses the species url returned by the pokemon payload for the second call', async () => {
-    fetchMock
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({
-          name: 'mewtwo-mega-x',
-          species: {
-            name: 'mewtwo',
-            url: 'https://pokeapi.co/api/v2/pokemon-species/150/',
-          },
-        }),
-      } as Response)
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({
-          habitat: {
-            name: 'rare',
-          },
-          is_legendary: true,
-          flavor_text_entries: [],
-        }),
-      } as Response);
-
-    await client.fetchPokemon({ name: 'mewtwo-mega-x' });
-
-    expect(fetchMock).toHaveBeenNthCalledWith(
-      2,
-      'https://pokeapi.co/api/v2/pokemon-species/150/',
-      expect.any(Object),
-    );
-  });
-
-  it('maps a missing species url to PokeApiUnavailableError without starting the second call', async () => {
-    fetchMock.mockResolvedValueOnce({
-      ok: true,
-      json: async () => ({
+      await expect(client.lookupPokemon({ name: 'mewtwo' })).resolves.toEqual({
         name: 'mewtwo',
-        species: {
-          name: 'mewtwo',
-        },
-      }),
-    } as Response);
+        speciesUrl: 'https://pokeapi.co/api/v2/pokemon-species/150/',
+      });
+    });
 
-    await expect(client.fetchPokemon({ name: 'mewtwo' })).rejects.toBeInstanceOf(
-      PokeApiUnavailableError,
-    );
-
-    expect(rateLimitControl.reserve).toHaveBeenCalledTimes(1);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-  });
-
-  it('returns the normalized pokemon information derived from the two payloads', async () => {
-    fetchMock
-      .mockResolvedValueOnce({
+    it('maps a missing species url to PokeApiUnavailableError', async () => {
+      fetchMock.mockResolvedValueOnce({
         ok: true,
         json: async () => ({
           name: 'mewtwo',
-          species: {
-            name: 'mewtwo',
-            url: 'https://pokeapi.co/api/v2/pokemon-species/150/',
-          },
+          species: {},
         }),
-      } as Response)
-      .mockResolvedValueOnce({
+      } as Response);
+
+      await expect(client.lookupPokemon({ name: 'mewtwo' })).rejects.toBeInstanceOf(
+        PokeApiUnavailableError,
+      );
+    });
+
+    it('propagates a local rate-limit rejection before any HTTP call is attempted', async () => {
+      const rateLimitExceededError = new RateLimitExceededError();
+
+      rateLimitControl.reserve.mockRejectedValueOnce(rateLimitExceededError);
+
+      await expect(client.lookupPokemon({ name: 'mewtwo' })).rejects.toBe(
+        rateLimitExceededError,
+      );
+
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('maps a missing pokemon to PokeApiPokemonNotFoundError', async () => {
+      fetchMock.mockResolvedValueOnce({
+        ok: false,
+        status: 404,
+      } as Response);
+
+      await expect(client.lookupPokemon({ name: 'missingno' })).rejects.toBeInstanceOf(
+        PokeApiPokemonNotFoundError,
+      );
+    });
+
+    it('maps a pokemon 429 response to PokeApiRateLimitedError', async () => {
+      fetchMock.mockResolvedValueOnce({
+        ok: false,
+        status: 429,
+      } as Response);
+
+      await expect(client.lookupPokemon({ name: 'mewtwo' })).rejects.toBeInstanceOf(
+        PokeApiRateLimitedError,
+      );
+    });
+
+    it('rejects when name contains only whitespace', async () => {
+      await expect(client.lookupPokemon({ name: '   ' })).rejects.toThrow(
+        'Pokemon name must be a non-empty string up to 100 characters long and contain only letters, numbers, "-" or "_"',
+      );
+
+      expect(rateLimitControl.reserve).not.toHaveBeenCalled();
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('rejects when name is longer than 100 characters', async () => {
+      await expect(client.lookupPokemon({ name: 'm'.repeat(101) })).rejects.toThrow(
+        'Pokemon name must be a non-empty string up to 100 characters long and contain only letters, numbers, "-" or "_"',
+      );
+
+      expect(rateLimitControl.reserve).not.toHaveBeenCalled();
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('rejects when name contains unsupported characters', async () => {
+      await expect(client.lookupPokemon({ name: 'mr. mime' })).rejects.toThrow(
+        'Pokemon name must be a non-empty string up to 100 characters long and contain only letters, numbers, "-" or "_"',
+      );
+
+      expect(rateLimitControl.reserve).not.toHaveBeenCalled();
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('fetchPokemonSpecies', () => {
+    it('reserves outbound capacity before calling the species endpoint', async () => {
+      fetchMock.mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          habitat: {
+            name: 'rare',
+          },
+          is_legendary: true,
+          flavor_text_entries: [],
+        }),
+      } as Response);
+
+      await client.fetchPokemonSpecies({
+        speciesUrl: 'https://pokeapi.co/api/v2/pokemon-species/150/',
+      });
+
+      expect(rateLimitControl.reserve).toHaveBeenCalledWith({
+        provider: RateLimitedProvider.PokeApi,
+      });
+      expect(fetchMock).toHaveBeenCalledWith(
+        'https://pokeapi.co/api/v2/pokemon-species/150/',
+        expect.any(Object),
+      );
+    });
+
+    it('returns normalized species information from the species payload', async () => {
+      fetchMock.mockResolvedValueOnce({
         ok: true,
         json: async () => ({
           habitat: {
@@ -186,66 +188,20 @@ describe('PokeApiClient', () => {
         }),
       } as Response);
 
-    await expect(client.fetchPokemon({ name: 'mewtwo' })).resolves.toEqual({
-      name: 'mewtwo',
-      description:
-        'It was created by a scientist after years of horrific gene splicing and DNA engineering experiments.',
-      habitat: 'rare',
-      isLegendary: true,
+      await expect(
+        client.fetchPokemonSpecies({
+          speciesUrl: 'https://pokeapi.co/api/v2/pokemon-species/150/',
+        }),
+      ).resolves.toEqual({
+        description:
+          'It was created by a scientist after years of horrific gene splicing and DNA engineering experiments.',
+        habitat: 'rare',
+        isLegendary: true,
+      });
     });
-  });
 
-  it('returns null habitat when the species payload omits habitat', async () => {
-    fetchMock
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({
-          name: 'mewtwo',
-          species: {
-            name: 'mewtwo',
-            url: 'https://pokeapi.co/api/v2/pokemon-species/150/',
-          },
-        }),
-      } as Response)
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({
-          habitat: null,
-          is_legendary: true,
-          flavor_text_entries: [
-            {
-              flavor_text:
-                'It was created by\na scientist after\nyears of horrific\fgene splicing and\nDNA engineering\nexperiments.',
-              language: {
-                name: 'en',
-              },
-            },
-          ],
-        }),
-      } as Response);
-
-    await expect(client.fetchPokemon({ name: 'mewtwo' })).resolves.toEqual({
-      name: 'mewtwo',
-      description:
-        'It was created by a scientist after years of horrific gene splicing and DNA engineering experiments.',
-      habitat: null,
-      isLegendary: true,
-    });
-  });
-
-  it('returns null description when no english flavor text exists', async () => {
-    fetchMock
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({
-          name: 'mewtwo',
-          species: {
-            name: 'mewtwo',
-            url: 'https://pokeapi.co/api/v2/pokemon-species/150/',
-          },
-        }),
-      } as Response)
-      .mockResolvedValueOnce({
+    it('returns null description when no english flavor text exists', async () => {
+      fetchMock.mockResolvedValueOnce({
         ok: true,
         json: async () => ({
           habitat: {
@@ -263,159 +219,67 @@ describe('PokeApiClient', () => {
         }),
       } as Response);
 
-    await expect(client.fetchPokemon({ name: 'mewtwo' })).resolves.toEqual({
-      name: 'mewtwo',
-      description: null,
-      habitat: 'rare',
-      isLegendary: true,
+      await expect(
+        client.fetchPokemonSpecies({
+          speciesUrl: 'https://pokeapi.co/api/v2/pokemon-species/150/',
+        }),
+      ).resolves.toEqual({
+        description: null,
+        habitat: 'rare',
+        isLegendary: true,
+      });
     });
-  });
 
-  it('propagates local rate limit exhaustion before any HTTP call starts', async () => {
-    const rateLimitExceededError = new RateLimitExceededError(RateLimitedProvider.PokeApi);
-
-    rateLimitControl.reserve.mockRejectedValueOnce(rateLimitExceededError);
-
-    await expect(client.fetchPokemon({ name: 'mewtwo' })).rejects.toBe(rateLimitExceededError);
-
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
-
-  it('fails without partial data when the second reservation is rejected', async () => {
-    const rateLimitExceededError = new RateLimitExceededError(RateLimitedProvider.PokeApi);
-
-    rateLimitControl.reserve
-      .mockResolvedValueOnce(undefined)
-      .mockRejectedValueOnce(rateLimitExceededError);
-    fetchMock.mockResolvedValueOnce({
-      ok: true,
+    it('returns null habitat when the species payload omits habitat', async () => {
+      fetchMock.mockResolvedValueOnce({
+        ok: true,
         json: async () => ({
-          name: 'mewtwo',
-          species: {
-            name: 'mewtwo',
-            url: 'https://pokeapi.co/api/v2/pokemon-species/150/',
-          },
+          habitat: null,
+          is_legendary: true,
+          flavor_text_entries: [],
         }),
       } as Response);
 
-    await expect(client.fetchPokemon({ name: 'mewtwo' })).rejects.toBe(rateLimitExceededError);
-
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-  });
-
-  it('maps a 404 from the pokemon endpoint to PokeApiPokemonNotFoundError', async () => {
-    fetchMock.mockResolvedValueOnce({
-      ok: false,
-      status: 404,
-    } as Response);
-
-    await expect(client.fetchPokemon({ name: 'missingno' })).rejects.toBeInstanceOf(
-      PokeApiPokemonNotFoundError,
-    );
-  });
-
-  it('maps a 404 from the species endpoint to PokeApiUnavailableError', async () => {
-    fetchMock
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({
-          name: 'mewtwo',
-          species: {
-            name: 'mewtwo',
-            url: 'https://pokeapi.co/api/v2/pokemon-species/150/',
-          },
+      await expect(
+        client.fetchPokemonSpecies({
+          speciesUrl: 'https://pokeapi.co/api/v2/pokemon-species/150/',
         }),
-      } as Response)
-      .mockResolvedValueOnce({
-        ok: false,
-        status: 404,
-      } as Response);
+      ).resolves.toEqual({
+        description: null,
+        habitat: null,
+        isLegendary: true,
+      });
+    });
 
-    await expect(client.fetchPokemon({ name: 'mewtwo' })).rejects.toBeInstanceOf(
-      PokeApiUnavailableError,
-    );
-  });
-
-  it('maps a 429 from the pokemon endpoint to PokeApiRateLimitedError', async () => {
-    fetchMock.mockResolvedValueOnce({
-      ok: false,
-      status: 429,
-    } as Response);
-
-    await expect(client.fetchPokemon({ name: 'mewtwo' })).rejects.toBeInstanceOf(
-      PokeApiRateLimitedError,
-    );
-
-    expect(rateLimitControl.registerCooldown).not.toHaveBeenCalled();
-  });
-
-  it('maps a 429 from the species endpoint to PokeApiRateLimitedError', async () => {
-    fetchMock
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({
-          name: 'mewtwo',
-          species: {
-            name: 'mewtwo',
-            url: 'https://pokeapi.co/api/v2/pokemon-species/150/',
-          },
-        }),
-      } as Response)
-      .mockResolvedValueOnce({
+    it('maps a species 429 response to PokeApiRateLimitedError', async () => {
+      fetchMock.mockResolvedValueOnce({
         ok: false,
         status: 429,
       } as Response);
 
-    await expect(client.fetchPokemon({ name: 'mewtwo' })).rejects.toBeInstanceOf(
-      PokeApiRateLimitedError,
-    );
+      await expect(
+        client.fetchPokemonSpecies({
+          speciesUrl: 'https://pokeapi.co/api/v2/pokemon-species/150/',
+        }),
+      ).rejects.toBeInstanceOf(PokeApiRateLimitedError);
+    });
 
-    expect(rateLimitControl.registerCooldown).not.toHaveBeenCalled();
-  });
+    it('rejects when speciesUrl is an empty string', async () => {
+      await expect(client.fetchPokemonSpecies({ speciesUrl: '' })).rejects.toThrow(
+        'Species URL must be a non-empty string when provided',
+      );
 
-  it('maps a non-404 and non-429 unsuccessful pokemon response to PokeApiUnavailableError', async () => {
-    fetchMock.mockResolvedValueOnce({
-      ok: false,
-      status: 500,
-    } as Response);
+      expect(rateLimitControl.reserve).not.toHaveBeenCalled();
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
 
-    await expect(client.fetchPokemon({ name: 'mewtwo' })).rejects.toBeInstanceOf(
-      PokeApiUnavailableError,
-    );
-  });
+    it('rejects when speciesUrl contains only whitespace', async () => {
+      await expect(client.fetchPokemonSpecies({ speciesUrl: '   ' })).rejects.toThrow(
+        'Species URL must be a non-empty string when provided',
+      );
 
-  it('maps network failures to PokeApiUnavailableError', async () => {
-    fetchMock.mockRejectedValue(new Error('socket hang up'));
-
-    await expect(client.fetchPokemon({ name: 'mewtwo' })).rejects.toBeInstanceOf(
-      PokeApiUnavailableError,
-    );
-  });
-
-  it('rejects blank names before reserving outbound capacity', async () => {
-    await expect(client.fetchPokemon({ name: '   ' })).rejects.toThrow(
-      'Pokemon name must be a non-empty string up to 100 characters long and contain only letters, numbers, "-" or "_"',
-    );
-
-    expect(rateLimitControl.reserve).not.toHaveBeenCalled();
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
-
-  it('rejects names longer than 100 characters before reserving outbound capacity', async () => {
-    await expect(client.fetchPokemon({ name: 'm'.repeat(101) })).rejects.toThrow(
-      'Pokemon name must be a non-empty string up to 100 characters long and contain only letters, numbers, "-" or "_"',
-    );
-
-    expect(rateLimitControl.reserve).not.toHaveBeenCalled();
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
-
-  it('rejects names with unsupported characters before reserving outbound capacity', async () => {
-    await expect(client.fetchPokemon({ name: 'mr. mime' })).rejects.toThrow(
-      'Pokemon name must be a non-empty string up to 100 characters long and contain only letters, numbers, "-" or "_"',
-    );
-
-    expect(rateLimitControl.reserve).not.toHaveBeenCalled();
-    expect(fetchMock).not.toHaveBeenCalled();
+      expect(rateLimitControl.reserve).not.toHaveBeenCalled();
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
   });
 });

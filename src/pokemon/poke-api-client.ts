@@ -8,6 +8,25 @@ type PokeApiClientOptions = {
   fetch?: typeof fetch;
 };
 
+export type PokeApiPokemonLookupRequest = {
+  name: string;
+};
+
+export type PokeApiPokemonLookupResult = {
+  name: string;
+  speciesUrl: string;
+};
+
+export type PokeApiPokemonSpeciesRequest = {
+  speciesUrl: string;
+};
+
+export type PokeApiPokemonSpeciesResult = {
+  description: string | null;
+  habitat: string | null;
+  isLegendary: boolean;
+};
+
 export type PokeApiPokemonRequest = {
   name: string;
 };
@@ -55,6 +74,18 @@ export class PokeApiClient {
     private readonly rateLimitControl: RateLimitControl,
     private readonly options: PokeApiClientOptions = {},
   ) {}
+
+  async lookupPokemon(
+    _request: PokeApiPokemonLookupRequest,
+  ): Promise<PokeApiPokemonLookupResult> {
+    throw new Error('Not implemented yet');
+  }
+
+  async fetchPokemonSpecies(
+    _request: PokeApiPokemonSpeciesRequest,
+  ): Promise<PokeApiPokemonSpeciesResult> {
+    throw new Error('Not implemented yet');
+  }
 
   /**
    * Resolves the requested Pokemon through PokeAPI and returns the normalized
