@@ -114,6 +114,25 @@ describe('PokeApiClient', () => {
       );
     });
 
+    it('maps an unexpected pokemon response status to PokeApiUnavailableError', async () => {
+      fetchMock.mockResolvedValueOnce({
+        ok: false,
+        status: 500,
+      } as Response);
+
+      await expect(client.lookupPokemon({ name: 'mewtwo' })).rejects.toBeInstanceOf(
+        PokeApiUnavailableError,
+      );
+    });
+
+    it('maps a pokemon fetch failure to PokeApiUnavailableError', async () => {
+      fetchMock.mockRejectedValueOnce(new Error('socket hang up'));
+
+      await expect(client.lookupPokemon({ name: 'mewtwo' })).rejects.toBeInstanceOf(
+        PokeApiUnavailableError,
+      );
+    });
+
     it('rejects when name contains only whitespace', async () => {
       await expect(client.lookupPokemon({ name: '   ' })).rejects.toThrow(
         'Pokemon name must be a non-empty string up to 100 characters long and contain only letters, numbers, "-" or "_"',
@@ -262,6 +281,42 @@ describe('PokeApiClient', () => {
           speciesUrl: 'https://pokeapi.co/api/v2/pokemon-species/150/',
         }),
       ).rejects.toBeInstanceOf(PokeApiRateLimitedError);
+    });
+
+    it('maps a missing species resource to PokeApiUnavailableError', async () => {
+      fetchMock.mockResolvedValueOnce({
+        ok: false,
+        status: 404,
+      } as Response);
+
+      await expect(
+        client.fetchPokemonSpecies({
+          speciesUrl: 'https://pokeapi.co/api/v2/pokemon-species/150/',
+        }),
+      ).rejects.toBeInstanceOf(PokeApiUnavailableError);
+    });
+
+    it('maps an unexpected species response status to PokeApiUnavailableError', async () => {
+      fetchMock.mockResolvedValueOnce({
+        ok: false,
+        status: 500,
+      } as Response);
+
+      await expect(
+        client.fetchPokemonSpecies({
+          speciesUrl: 'https://pokeapi.co/api/v2/pokemon-species/150/',
+        }),
+      ).rejects.toBeInstanceOf(PokeApiUnavailableError);
+    });
+
+    it('maps a species fetch failure to PokeApiUnavailableError', async () => {
+      fetchMock.mockRejectedValueOnce(new Error('socket hang up'));
+
+      await expect(
+        client.fetchPokemonSpecies({
+          speciesUrl: 'https://pokeapi.co/api/v2/pokemon-species/150/',
+        }),
+      ).rejects.toBeInstanceOf(PokeApiUnavailableError);
     });
 
     it('rejects when speciesUrl is an empty string', async () => {
