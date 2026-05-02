@@ -228,6 +228,6 @@ export class PokemonQueryService {
   }
 
   private getCacheKey(name: string): string {
-    return `pokemon:${name}`;
+    return `pokemon:${name.toLowerCase()}`;
   }
 }
