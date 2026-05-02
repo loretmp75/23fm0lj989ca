@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { Cache, PokemonCacheSetOptions } from './pokemon-cache';
 
 export type SimplePokemonCacheServiceOptions = {
@@ -13,6 +14,7 @@ type CacheEntry = {
 
 export class SimplePokemonCacheService<T> implements Cache<T> {
   private static readonly defaultMaxEntries = 1_000;
+  private readonly logger = new Logger(SimplePokemonCacheService.name);
   private readonly ttlSeconds: number;
   private readonly maxEntries: number;
   private readonly now: () => number;
@@ -30,14 +32,32 @@ export class SimplePokemonCacheService<T> implements Cache<T> {
     const entry = this.entries.get(key);
 
     if (!entry) {
+      this.logger.debug({
+        event: 'cache.get.miss',
+        operation: 'get',
+        cacheKey: key,
+      });
+
       return null;
     }
 
     if (this.now() > entry.expiresAt) {
       this.entries.delete(key);
 
+      this.logger.debug({
+        event: 'cache.get.expired',
+        operation: 'get',
+        cacheKey: key,
+      });
+
       return null;
     }
+
+    this.logger.debug({
+      event: 'cache.get.hit',
+      operation: 'get',
+      cacheKey: key,
+    });
 
     return entry.value as T;
   }
@@ -54,12 +74,26 @@ export class SimplePokemonCacheService<T> implements Cache<T> {
 
       if (oldestKey) {
         this.entries.delete(oldestKey);
+
+        this.logger.debug({
+          event: 'cache.set.evicted_oldest',
+          operation: 'set',
+          cacheKey: key,
+          evictedKey: oldestKey,
+        });
       }
     }
 
     this.entries.set(key, {
       expiresAt: this.now() + ttlSeconds * 1_000,
       value: entry,
+    });
+
+    this.logger.debug({
+      event: alreadyExists ? 'cache.set.updated' : 'cache.set.created',
+      operation: 'set',
+      cacheKey: key,
+      ttlSeconds,
     });
   }
 

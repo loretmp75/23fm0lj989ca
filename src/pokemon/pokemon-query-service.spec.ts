@@ -243,6 +243,28 @@ describe('PokemonQueryService', () => {
 
       expect(pokemonCache.get).toHaveBeenCalledWith('pokemon:mewtwo');
     });
+
+    it('fails with an explicit invariant error when asked to build a basic view from incomplete base data', async () => {
+      pokemonCache.get.mockResolvedValue(
+        createPokemonCacheEntry({
+          isLegendary: null,
+          originalDescription: 'Original description',
+          translatedDescription: {
+            status: PokemonTranslationCacheState.NotRequested,
+            text: null,
+          },
+        }),
+      );
+      pokeApiClient.fetchPokemonSpecies.mockResolvedValue(
+        createSpeciesResult({
+          isLegendary: null as unknown as boolean,
+        }),
+      );
+
+      await expect(service.getPokemon('mewtwo')).rejects.toThrow(
+        'Pokemon base data is incomplete',
+      );
+    });
   });
 
   describe('getTranslatedPokemon', () => {
@@ -398,7 +420,7 @@ describe('PokemonQueryService', () => {
       );
     });
 
-    it('on total cache miss reuses getPokemon before attempting translation', async () => {
+    it('reuses getPokemon for base hydration before attempting translation when no translated cache hit is available', async () => {
       const getPokemonSpy = jest
         .spyOn(service, 'getPokemon')
         .mockResolvedValue({
@@ -425,6 +447,35 @@ describe('PokemonQueryService', () => {
       expect(getPokemonSpy).toHaveBeenCalledWith('mewtwo');
       expect(pokeApiClient.lookupPokemon).not.toHaveBeenCalled();
       expect(pokeApiClient.fetchPokemonSpecies).not.toHaveBeenCalled();
+    });
+
+    it('fails with an explicit invariant error when base data is still incomplete after reusing getPokemon', async () => {
+      const getPokemonSpy = jest
+        .spyOn(service, 'getPokemon')
+        .mockResolvedValue({
+          name: 'mewtwo',
+          description: 'Original description',
+          habitat: 'rare',
+          isLegendary: true,
+        });
+
+      pokemonCache.get
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(
+          createPokemonCacheEntry({
+            habitat: null,
+            isLegendary: null,
+            originalDescription: null,
+            translatedDescription: null,
+          }),
+        );
+
+      await expect(service.getTranslatedPokemon('mewtwo')).rejects.toThrow(
+        'Pokemon base data should be available after base hydration',
+      );
+
+      expect(getPokemonSpy).toHaveBeenCalledWith('mewtwo');
+      expect(translationService.translateDescription).not.toHaveBeenCalled();
     });
   });
 });
