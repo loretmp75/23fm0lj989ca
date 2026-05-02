@@ -1,0 +1,478 @@
+import { beforeEach, describe, expect, it, jest } from '@jest/globals';
+import {
+  PokemonCache,
+  PokemonCacheEntry,
+  PokemonTranslationCacheState,
+} from '../cache/pokemon-cache';
+import { RateLimitExceededError } from '../rate-limit/rate-limit-exceeded.error';
+import {
+  PokeApiClient,
+  PokeApiPokemonLookupResult,
+  PokeApiPokemonSpeciesResult,
+} from './poke-api-client';
+import { PokeApiPokemonNotFoundError } from './poke-api-pokemon-not-found.error';
+import { PokeApiRateLimitedError } from './poke-api-rate-limited.error';
+import { PokeApiUnavailableError } from './poke-api-unavailable.error';
+import { PokemonQueryService } from './pokemon-query-service';
+import {
+  TranslationResult,
+  TranslationService,
+} from '../translation/translation-service';
+import { TranslationStatus } from '../translation/translation-status';
+
+describe('PokemonQueryService', () => {
+  let pokemonCache: jest.Mocked<PokemonCache>;
+  let pokeApiClient: {
+    lookupPokemon: jest.MockedFunction<PokeApiClient['lookupPokemon']>;
+    fetchPokemonSpecies: jest.MockedFunction<PokeApiClient['fetchPokemonSpecies']>;
+  };
+  let translationService: {
+    translateDescription: jest.MockedFunction<
+      TranslationService['translateDescription']
+    >;
+  };
+  let service: PokemonQueryService;
+
+  beforeEach(() => {
+    pokemonCache = {
+      get: jest.fn<PokemonCache['get']>(),
+      set: jest.fn<PokemonCache['set']>().mockResolvedValue(undefined),
+    };
+
+    pokeApiClient = {
+      lookupPokemon: jest.fn<PokeApiClient['lookupPokemon']>(),
+      fetchPokemonSpecies: jest.fn<PokeApiClient['fetchPokemonSpecies']>(),
+    };
+
+    translationService = {
+      translateDescription:
+        jest.fn<TranslationService['translateDescription']>(),
+    };
+
+    service = new PokemonQueryService(
+      pokemonCache,
+      pokeApiClient as unknown as PokeApiClient,
+      translationService as unknown as TranslationService,
+    );
+  });
+
+  describe('getPokemon', () => {
+    it('returns the basic pokemon data from cache when the entry is already complete', async () => {
+      pokemonCache.get.mockResolvedValue(
+        createPokemonCacheEntry({
+          originalDescription: 'Original description',
+          translatedDescription: {
+            status: PokemonTranslationCacheState.NotRequested,
+            text: null,
+          },
+        }),
+      );
+
+      await expect(service.getPokemon('mewtwo')).resolves.toEqual({
+        name: 'mewtwo',
+        description: 'Original description',
+        habitat: 'rare',
+        isLegendary: true,
+      });
+
+      expect(pokeApiClient.lookupPokemon).not.toHaveBeenCalled();
+      expect(pokeApiClient.fetchPokemonSpecies).not.toHaveBeenCalled();
+    });
+
+    it('on total cache miss saves a partial entry after lookup, then saves the completed entry after species hydration', async () => {
+      pokemonCache.get.mockResolvedValue(null);
+      pokeApiClient.lookupPokemon.mockResolvedValue(createLookupResult());
+      pokeApiClient.fetchPokemonSpecies.mockResolvedValue(createSpeciesResult());
+
+      await expect(service.getPokemon('mewtwo')).resolves.toEqual({
+        name: 'mewtwo',
+        description: 'Original description',
+        habitat: 'rare',
+        isLegendary: true,
+      });
+
+      expect(pokeApiClient.lookupPokemon).toHaveBeenCalledWith({ name: 'mewtwo' });
+      expect(pokemonCache.set).toHaveBeenNthCalledWith(
+        1,
+        'pokemon:mewtwo',
+        {
+          name: 'mewtwo',
+          speciesUrl: 'https://pokeapi.co/api/v2/pokemon-species/150/',
+          habitat: null,
+          isLegendary: null,
+          originalDescription: null,
+          translatedDescription: null,
+        },
+      );
+      expect(pokeApiClient.fetchPokemonSpecies).toHaveBeenCalledWith({
+        speciesUrl: 'https://pokeapi.co/api/v2/pokemon-species/150/',
+      });
+      expect(pokemonCache.set).toHaveBeenNthCalledWith(
+        2,
+        'pokemon:mewtwo',
+        {
+          name: 'mewtwo',
+          speciesUrl: 'https://pokeapi.co/api/v2/pokemon-species/150/',
+          habitat: 'rare',
+          isLegendary: true,
+          originalDescription: 'Original description',
+          translatedDescription: {
+            status: PokemonTranslationCacheState.NotRequested,
+            text: null,
+          },
+        },
+      );
+    });
+
+    it('when cache already contains the species url, skips lookup and hydrates only the missing species details', async () => {
+      pokemonCache.get.mockResolvedValue(
+        createPokemonCacheEntry({
+          habitat: null,
+          isLegendary: null,
+          originalDescription: null,
+          translatedDescription: null,
+        }),
+      );
+      pokeApiClient.fetchPokemonSpecies.mockResolvedValue(createSpeciesResult());
+
+      await expect(service.getPokemon('mewtwo')).resolves.toEqual({
+        name: 'mewtwo',
+        description: 'Original description',
+        habitat: 'rare',
+        isLegendary: true,
+      });
+
+      expect(pokeApiClient.lookupPokemon).not.toHaveBeenCalled();
+      expect(pokeApiClient.fetchPokemonSpecies).toHaveBeenCalledWith({
+        speciesUrl: 'https://pokeapi.co/api/v2/pokemon-species/150/',
+      });
+      expect(pokemonCache.set).toHaveBeenCalledWith(
+        'pokemon:mewtwo',
+        {
+          name: 'mewtwo',
+          speciesUrl: 'https://pokeapi.co/api/v2/pokemon-species/150/',
+          habitat: 'rare',
+          isLegendary: true,
+          originalDescription: 'Original description',
+          translatedDescription: {
+            status: PokemonTranslationCacheState.NotRequested,
+            text: null,
+          },
+        },
+      );
+    });
+
+    it('returns description null and keeps translatedDescription null when the species has no description', async () => {
+      pokemonCache.get.mockResolvedValue(null);
+      pokeApiClient.lookupPokemon.mockResolvedValue(createLookupResult());
+      pokeApiClient.fetchPokemonSpecies.mockResolvedValue(
+        createSpeciesResult({
+          description: null,
+        }),
+      );
+
+      await expect(service.getPokemon('mewtwo')).resolves.toEqual({
+        name: 'mewtwo',
+        description: null,
+        habitat: 'rare',
+        isLegendary: true,
+      });
+
+      expect(pokemonCache.set).toHaveBeenNthCalledWith(
+        2,
+        'pokemon:mewtwo',
+        {
+          name: 'mewtwo',
+          speciesUrl: 'https://pokeapi.co/api/v2/pokemon-species/150/',
+          habitat: 'rare',
+          isLegendary: true,
+          originalDescription: null,
+          translatedDescription: null,
+        },
+      );
+    });
+
+    it('propagates PokeApiPokemonNotFoundError', async () => {
+      pokemonCache.get.mockResolvedValue(null);
+      pokeApiClient.lookupPokemon.mockRejectedValue(new PokeApiPokemonNotFoundError());
+
+      await expect(service.getPokemon('missingno')).rejects.toBeInstanceOf(
+        PokeApiPokemonNotFoundError,
+      );
+    });
+
+    it('propagates PokeApiRateLimitedError', async () => {
+      pokemonCache.get.mockResolvedValue(null);
+      pokeApiClient.lookupPokemon.mockRejectedValue(new PokeApiRateLimitedError());
+
+      await expect(service.getPokemon('mewtwo')).rejects.toBeInstanceOf(
+        PokeApiRateLimitedError,
+      );
+    });
+
+    it('propagates PokeApiUnavailableError', async () => {
+      pokemonCache.get.mockResolvedValue(null);
+      pokeApiClient.lookupPokemon.mockRejectedValue(new PokeApiUnavailableError());
+
+      await expect(service.getPokemon('mewtwo')).rejects.toBeInstanceOf(
+        PokeApiUnavailableError,
+      );
+    });
+
+    it('propagates RateLimitExceededError', async () => {
+      pokemonCache.get.mockResolvedValue(null);
+      pokeApiClient.lookupPokemon.mockRejectedValue(new RateLimitExceededError());
+
+      await expect(service.getPokemon('mewtwo')).rejects.toBeInstanceOf(
+        RateLimitExceededError,
+      );
+    });
+
+    it('uses a stable cache key based on the requested pokemon name', async () => {
+      pokemonCache.get.mockResolvedValue(
+        createPokemonCacheEntry({
+          originalDescription: 'Original description',
+          translatedDescription: {
+            status: PokemonTranslationCacheState.NotRequested,
+            text: null,
+          },
+        }),
+      );
+
+      await service.getPokemon('mewtwo');
+
+      expect(pokemonCache.get).toHaveBeenCalledWith('pokemon:mewtwo');
+    });
+  });
+
+  describe('getTranslatedPokemon', () => {
+    it('returns the cached translated description without calling translation or PokeAPI when translation is already available', async () => {
+      pokemonCache.get.mockResolvedValue(
+        createPokemonCacheEntry({
+          originalDescription: 'Original description',
+          translatedDescription: {
+            status: PokemonTranslationCacheState.Translated,
+            text: 'Translated description',
+          },
+        }),
+      );
+
+      await expect(service.getTranslatedPokemon('mewtwo')).resolves.toEqual({
+        name: 'mewtwo',
+        description: 'Translated description',
+        habitat: 'rare',
+        isLegendary: true,
+        translationStatus: TranslationStatus.Translated,
+      });
+
+      expect(translationService.translateDescription).not.toHaveBeenCalled();
+      expect(pokeApiClient.lookupPokemon).not.toHaveBeenCalled();
+      expect(pokeApiClient.fetchPokemonSpecies).not.toHaveBeenCalled();
+    });
+
+    it('translates and updates only the translated description when base data is cached and translation was not requested yet', async () => {
+      pokemonCache.get.mockResolvedValue(
+        createPokemonCacheEntry({
+          originalDescription: 'Original description',
+          translatedDescription: {
+            status: PokemonTranslationCacheState.NotRequested,
+            text: null,
+          },
+        }),
+      );
+      translationService.translateDescription.mockResolvedValue(
+        createTranslationResult(),
+      );
+
+      await expect(service.getTranslatedPokemon('mewtwo')).resolves.toEqual({
+        name: 'mewtwo',
+        description: 'Translated description',
+        habitat: 'rare',
+        isLegendary: true,
+        translationStatus: TranslationStatus.Translated,
+      });
+
+      expect(translationService.translateDescription).toHaveBeenCalledWith({
+        description: 'Original description',
+        habitat: 'rare',
+        isLegendary: true,
+      });
+      expect(pokemonCache.set).toHaveBeenCalledWith(
+        'pokemon:mewtwo',
+        {
+          name: 'mewtwo',
+          speciesUrl: 'https://pokeapi.co/api/v2/pokemon-species/150/',
+          habitat: 'rare',
+          isLegendary: true,
+          originalDescription: 'Original description',
+          translatedDescription: {
+            status: PokemonTranslationCacheState.Translated,
+            text: 'Translated description',
+          },
+        },
+      );
+    });
+
+    it('retries translation when the cached translated description is temporarily unavailable', async () => {
+      pokemonCache.get.mockResolvedValue(
+        createPokemonCacheEntry({
+          originalDescription: 'Original description',
+          translatedDescription: {
+            status: PokemonTranslationCacheState.TemporarilyUnavailable,
+            text: 'Original description',
+          },
+        }),
+      );
+      translationService.translateDescription.mockResolvedValue(
+        createTranslationResult(),
+      );
+
+      await expect(service.getTranslatedPokemon('mewtwo')).resolves.toEqual({
+        name: 'mewtwo',
+        description: 'Translated description',
+        habitat: 'rare',
+        isLegendary: true,
+        translationStatus: TranslationStatus.Translated,
+      });
+
+      expect(translationService.translateDescription).toHaveBeenCalledTimes(1);
+    });
+
+    it('returns description_missing and skips translation when the base description is absent', async () => {
+      pokemonCache.get.mockResolvedValue(
+        createPokemonCacheEntry({
+          originalDescription: null,
+          translatedDescription: null,
+        }),
+      );
+
+      await expect(service.getTranslatedPokemon('mewtwo')).resolves.toEqual({
+        name: 'mewtwo',
+        description: null,
+        habitat: 'rare',
+        isLegendary: true,
+        translationStatus: TranslationStatus.DescriptionMissing,
+      });
+
+      expect(translationService.translateDescription).not.toHaveBeenCalled();
+    });
+
+    it('persists the temporary fallback when translation is temporarily unavailable', async () => {
+      pokemonCache.get.mockResolvedValue(
+        createPokemonCacheEntry({
+          originalDescription: 'Original description',
+          translatedDescription: {
+            status: PokemonTranslationCacheState.NotRequested,
+            text: null,
+          },
+        }),
+      );
+      translationService.translateDescription.mockResolvedValue(
+        createTranslationResult({
+          description: 'Original description',
+          translationStatus: TranslationStatus.TemporarilyUnavailable,
+        }),
+      );
+
+      await expect(service.getTranslatedPokemon('mewtwo')).resolves.toEqual({
+        name: 'mewtwo',
+        description: 'Original description',
+        habitat: 'rare',
+        isLegendary: true,
+        translationStatus: TranslationStatus.TemporarilyUnavailable,
+      });
+
+      expect(pokemonCache.set).toHaveBeenCalledWith(
+        'pokemon:mewtwo',
+        {
+          name: 'mewtwo',
+          speciesUrl: 'https://pokeapi.co/api/v2/pokemon-species/150/',
+          habitat: 'rare',
+          isLegendary: true,
+          originalDescription: 'Original description',
+          translatedDescription: {
+            status: PokemonTranslationCacheState.TemporarilyUnavailable,
+            text: 'Original description',
+          },
+        },
+      );
+    });
+
+    it('on total cache miss reuses getPokemon before attempting translation', async () => {
+      const getPokemonSpy = jest
+        .spyOn(service, 'getPokemon')
+        .mockResolvedValue({
+          name: 'mewtwo',
+          description: 'Original description',
+          habitat: 'rare',
+          isLegendary: true,
+        });
+      pokemonCache.get.mockResolvedValue(
+        createPokemonCacheEntry({
+          originalDescription: 'Original description',
+          translatedDescription: {
+            status: PokemonTranslationCacheState.NotRequested,
+            text: null,
+          },
+        }),
+      );
+      translationService.translateDescription.mockResolvedValue(
+        createTranslationResult(),
+      );
+
+      await service.getTranslatedPokemon('mewtwo');
+
+      expect(getPokemonSpy).toHaveBeenCalledWith('mewtwo');
+      expect(pokeApiClient.lookupPokemon).not.toHaveBeenCalled();
+      expect(pokeApiClient.fetchPokemonSpecies).not.toHaveBeenCalled();
+    });
+  });
+});
+
+function createLookupResult(
+  overrides: Partial<PokeApiPokemonLookupResult> = {},
+): PokeApiPokemonLookupResult {
+  return {
+    name: 'mewtwo',
+    speciesUrl: 'https://pokeapi.co/api/v2/pokemon-species/150/',
+    ...overrides,
+  };
+}
+
+function createSpeciesResult(
+  overrides: Partial<PokeApiPokemonSpeciesResult> = {},
+): PokeApiPokemonSpeciesResult {
+  return {
+    description: 'Original description',
+    habitat: 'rare',
+    isLegendary: true,
+    ...overrides,
+  };
+}
+
+function createTranslationResult(
+  overrides: Partial<TranslationResult> = {},
+): TranslationResult {
+  return {
+    description: 'Translated description',
+    translationStatus: TranslationStatus.Translated,
+    ...overrides,
+  };
+}
+
+function createPokemonCacheEntry(
+  overrides: Partial<PokemonCacheEntry> = {},
+): PokemonCacheEntry {
+  return {
+    name: 'mewtwo',
+    speciesUrl: 'https://pokeapi.co/api/v2/pokemon-species/150/',
+    habitat: 'rare',
+    isLegendary: true,
+    originalDescription: 'Original description',
+    translatedDescription: {
+      status: PokemonTranslationCacheState.NotRequested,
+      text: null,
+    },
+    ...overrides,
+  };
+}
