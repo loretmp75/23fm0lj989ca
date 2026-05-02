@@ -212,8 +212,13 @@ flowchart LR
 
 ### Logging And Observability
 
-- We will introduce application logging with coherent log levels used intentionally rather than arbitrarily
+- The final implementation will include application logging with coherent log levels used intentionally rather than arbitrarily
 - Logs will be structured in `JSON` format so they are easier to read, filter, and analyze
+- Structured fields will be preferred over free-form strings so logs remain queryable in a real aggregation system
+- `debug` logs will be reserved for internal orchestration decisions such as cache hit or miss, incremental hydration steps, and translation-attempt decisions
+- `info` logs will be reserved for startup visibility and a very small number of relevant application lifecycle events
+- `warn` logs will be used for throttling, temporary upstream degradation, and business fallbacks such as returning the original description because translation could not be completed
+- `error` logs will be used for unexpected failures or dependency errors that prevent the intended behavior from being completed
 - In the POC, logs may be emitted to console
 - The chosen library will take into account the possibility of future integration with an external logging system without rewriting application code
 - In production, alerts should also be configured for persistent or anomalous error patterns, especially toward external providers

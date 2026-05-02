@@ -109,6 +109,14 @@ Better:
 
 ## Logging
 
+- Application logging is mandatory in the final implementation.
 - Add logs only when they are useful for startup visibility, debugging, or operational diagnosis.
 - Keep logs intentional and low-noise.
 - Do not add logs that duplicate framework logs or obvious control flow.
+- Prefer structured logs over free-form strings so events remain queryable by stable fields.
+- Keep a stable `event` field and add contextual fields such as `provider`, `pokemonName`, `route`, `operation`, `outcome`, `statusCode`, and `errorType` only when they are relevant.
+- Use `debug` for internal orchestration details such as cache hit or miss, incremental hydration, and translation-attempt decisions.
+- Use `info` for bootstrap visibility and a very small number of important application lifecycle events.
+- Use `warn` for throttling, temporary upstream degradation, and business fallbacks.
+- Use `error` for unexpected failures or dependency errors that prevent the intended behavior from completing.
+- Do not log full external payloads or other large blobs of data unless there is a very specific debugging need.
