@@ -3,6 +3,7 @@ import { PokemonCache } from '../cache/pokemon-cache';
 import { PokeApiClient } from './poke-api-client';
 import { TranslationStatus } from '../translation/translation-status';
 import { TranslationService } from '../translation/translation-service';
+import { InFlightRequestCoordinator } from './in-flight-request-coordinator';
 import {
   PokemonCacheEntry,
   PokemonTranslationCacheState,
@@ -26,6 +27,7 @@ export class PokemonQueryService {
     private readonly pokemonCache: PokemonCache,
     private readonly pokeApiClient: PokeApiClient,
     private readonly translationService: TranslationService,
+    private readonly inFlightRequestCoordinator: InFlightRequestCoordinator,
   ) {}
 
   async getPokemon(name: string): Promise<BasicPokemonView> {
