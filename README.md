@@ -2,7 +2,9 @@
 
 Working repository for the coding challenge described in [docs/source_docs/software-engineering-challenge.md](docs/source_docs/software-engineering-challenge.md).
 
-At this stage the repository mainly collects the brief, design notes, and implementation decisions so the reasoning path is explicit before the codebase is fully implemented.
+The repository now contains a fully implemented POC of the required REST API,
+along with the supporting design notes and implementation decisions kept to
+make the reasoning path explicit.
 
 ## Challenge Context
 
@@ -25,11 +27,10 @@ The goal is not only to satisfy the minimum functional requirements, but also to
 - [docs/final-implementation-decisions.md](docs/final-implementation-decisions.md): implementation decisions currently adopted for the POC
 - [docs/data](docs/data): fixtures and sample payloads used to inspect external providers
 
-## Note
+## Runtime Setup
 
-## Minimal Runtime Setup
-
-The repository now includes a minimal `NestJS` application bootstrap so the project can be started and containerized while the Pokemon-specific features are implemented incrementally.
+The application is implemented as a `NestJS` REST API and can be run locally or
+through Docker.
 
 ### Local Run
 
@@ -72,7 +73,7 @@ This means the application still listens on port `5000` inside the container, bu
 
 ### Environment Variables
 
-The minimal setup currently uses:
+The current setup uses:
 
 - `PORT`: HTTP port exposed by the Nest application
 - `NODE_ENV`: runtime environment label
