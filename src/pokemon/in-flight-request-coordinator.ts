@@ -6,10 +6,21 @@ export type InFlightRequestParams<T> = {
 };
 
 export class InFlightRequestCoordinator {
-  async run<T>({ key, operation }: InFlightRequestParams<T>): Promise<T> {
-    void key;
-    void operation;
+  private readonly inFlightOperations = new Map<string, Promise<unknown>>();
 
-    throw new Error('Not implemented yet');
+  async run<T>({ key, operation }: InFlightRequestParams<T>): Promise<T> {
+    const existingOperation = this.inFlightOperations.get(key);
+
+    if (existingOperation) {
+      return existingOperation as Promise<T>;
+    }
+
+    const startedOperation = operation().finally(() => {
+      this.inFlightOperations.delete(key);
+    });
+
+    this.inFlightOperations.set(key, startedOperation);
+
+    return startedOperation;
   }
 }

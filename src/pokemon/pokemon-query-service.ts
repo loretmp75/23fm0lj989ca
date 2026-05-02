@@ -53,7 +53,10 @@ export class PokemonQueryService {
         outcome: 'hydrate_species_only',
       });
 
-      return this.hydrateFromSpecies(name, cacheKey, cachedEntry);
+      return this.inFlightRequestCoordinator.run({
+        key: this.getBaseCoordinationKey(name),
+        operation: () => this.hydrateFromSpecies(name, cacheKey, cachedEntry),
+      });
     }
 
     this.logger.debug({
@@ -63,19 +66,24 @@ export class PokemonQueryService {
       outcome: 'lookup_and_hydrate',
     });
 
-    const lookup = await this.pokeApiClient.lookupPokemon({ name });
-    const partialEntry: PokemonCacheEntry = {
-      name: lookup.name,
-      speciesUrl: lookup.speciesUrl,
-      habitat: null,
-      isLegendary: null,
-      originalDescription: null,
-      translatedDescription: null,
-    };
+    return this.inFlightRequestCoordinator.run({
+      key: this.getBaseCoordinationKey(name),
+      operation: async () => {
+        const lookup = await this.pokeApiClient.lookupPokemon({ name });
+        const partialEntry: PokemonCacheEntry = {
+          name: lookup.name,
+          speciesUrl: lookup.speciesUrl,
+          habitat: null,
+          isLegendary: null,
+          originalDescription: null,
+          translatedDescription: null,
+        };
 
-    await this.pokemonCache.set(cacheKey, partialEntry);
+        await this.pokemonCache.set(cacheKey, partialEntry);
 
-    return this.hydrateFromSpecies(name, cacheKey, partialEntry);
+        return this.hydrateFromSpecies(name, cacheKey, partialEntry);
+      },
+    });
   }
 
   async getTranslatedPokemon(name: string): Promise<TranslatedPokemonView> {
@@ -130,48 +138,54 @@ export class PokemonQueryService {
       };
     }
 
-    this.logger.debug({
-      event: 'pokemon_query.translated.translate_attempt',
-      operation: 'getTranslatedPokemon',
-      pokemonName: name,
-      outcome: 'translate',
-    });
+    return this.inFlightRequestCoordinator.run({
+      key: this.getTranslationCoordinationKey(name),
+      operation: async () => {
+        this.logger.debug({
+          event: 'pokemon_query.translated.translate_attempt',
+          operation: 'getTranslatedPokemon',
+          pokemonName: name,
+          outcome: 'translate',
+        });
 
-    const translation = await this.translationService.translateDescription({
-      description: hydratedEntry.originalDescription,
-      habitat: hydratedEntry.habitat,
-      isLegendary: hydratedEntry.isLegendary,
-    });
+        const translation = await this.translationService.translateDescription({
+          description: hydratedEntry.originalDescription,
+          habitat: hydratedEntry.habitat,
+          isLegendary: hydratedEntry.isLegendary,
+        });
 
-    const updatedEntry: PokemonCacheEntry = {
-      ...hydratedEntry,
-      translatedDescription: {
-        status:
-          translation.translationStatus === TranslationStatus.Translated
-            ? PokemonTranslationCacheState.Translated
-            : PokemonTranslationCacheState.TemporarilyUnavailable,
-        text: translation.description,
+        const updatedEntry: PokemonCacheEntry = {
+          ...hydratedEntry,
+          translatedDescription: {
+            status:
+              translation.translationStatus === TranslationStatus.Translated
+                ? PokemonTranslationCacheState.Translated
+                : PokemonTranslationCacheState.TemporarilyUnavailable,
+            text: translation.description,
+          },
+        };
+
+        await this.pokemonCache.set(cacheKey, updatedEntry);
+
+        if (
+          translation.translationStatus ===
+          TranslationStatus.TemporarilyUnavailable
+        ) {
+          this.logger.warn({
+            event: 'pokemon_query.translated.fallback',
+            operation: 'getTranslatedPokemon',
+            pokemonName: name,
+            outcome: 'temporarily_unavailable',
+          });
+        }
+
+        return {
+          ...this.toBasicPokemonView(updatedEntry),
+          description: translation.description,
+          translationStatus: translation.translationStatus,
+        };
       },
-    };
-
-    await this.pokemonCache.set(cacheKey, updatedEntry);
-
-    if (
-      translation.translationStatus === TranslationStatus.TemporarilyUnavailable
-    ) {
-      this.logger.warn({
-        event: 'pokemon_query.translated.fallback',
-        operation: 'getTranslatedPokemon',
-        pokemonName: name,
-        outcome: 'temporarily_unavailable',
-      });
-    }
-
-    return {
-      ...this.toBasicPokemonView(updatedEntry),
-      description: translation.description,
-      translationStatus: translation.translationStatus,
-    };
+    });
   }
 
   private async hydrateFromSpecies(
@@ -231,5 +245,13 @@ export class PokemonQueryService {
 
   private getCacheKey(name: string): string {
     return `pokemon:${name.toLowerCase()}`;
+  }
+
+  private getBaseCoordinationKey(name: string): string {
+    return `${this.getCacheKey(name)}:base`;
+  }
+
+  private getTranslationCoordinationKey(name: string): string {
+    return `${this.getCacheKey(name)}:translation`;
   }
 }
