@@ -53,25 +53,51 @@ still reads configuration from `.env`, so `PORT` can be changed when needed.
 
 ### Docker Run
 
+The repository provides a small shell wrapper so Docker remains the only required runtime tool on hosts without `Node.js`.
+
 Build the image:
 
 ```bash
-docker build -t pokemon-challenge .
+./docker.sh build
 ```
 
 Run the container:
 
 ```bash
-docker run --env-file .env --rm -p 5000:5000 pokemon-challenge
+./docker.sh run
 ```
 
 If Docker reports that port `5000` is already in use on your machine, keep the container port unchanged and only switch the host port. For example:
 
 ```bash
-docker run --env-file .env --rm -p 8090:5000 pokemon-challenge
+HOST_PORT=8090 ./docker.sh run
 ```
 
 This means the application still listens on port `5000` inside the container, but it is exposed on `http://localhost:8090` on your machine.
+
+### Docker Test Execution
+
+If the host environment does not have `Node.js`, the test suite can be executed entirely through Docker containers.
+
+Run unit tests:
+
+```bash
+./docker.sh test-unit
+```
+
+Run end-to-end tests:
+
+```bash
+./docker.sh test-e2e
+```
+
+Run the full suite:
+
+```bash
+./docker.sh test
+```
+
+Each command builds the shared test image if needed, then starts a temporary `--rm` container that runs the requested Jest suite and streams the test output directly to the terminal.
 
 ### Environment Variables
 
