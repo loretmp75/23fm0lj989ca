@@ -108,15 +108,16 @@ type TranslationContext = {
 - To limit impact on the Pokemon data provider, an in-memory outbound control will prevent exceeding the configured limit of `60` requests per minute toward `PokéAPI`
 - Fine tuning of outbound limits is outside the scope of the challenge; the chosen thresholds are meant to make our POC interpretation of sustainable provider usage explicit, not to claim them as provider-certified limits
 
-The following diagram summarizes the main component responsibilities and interactions.
+The following diagram summarizes the main component responsibilities and the main outbound dependencies involved in the request flow.
 
 ```mermaid
 flowchart LR
     Controller[PokemonController] --> Query[PokemonQueryService]
     Query --> Cache[PokemonCacheService]
+    Query --> Coordinator[InFlightRequestCoordinator]
     Query --> Strategy[TranslationService]
     Query --> PokemonLookup[PokeApiClient lookupPokemon]
-    Query --> SpeciesLookup[PokeApiClient fetchSpeciesDetails]
+    Query --> SpeciesLookup[PokeApiClient fetchPokemonSpecies]
     Strategy --> TranslationApi[FunTranslationsClient]
     PokemonLookup --> RateLimit[Rate Limit Control]
     SpeciesLookup --> RateLimit
@@ -126,16 +127,35 @@ flowchart LR
     TranslationApi --> FunTranslations[FunTranslations]
 ```
 
-The following representative flow highlights one incremental-cache path for the translated endpoint: base Pokemon data is already cached, while the translated description is not yet available.
+The following sequence highlights the concurrency-specific behavior introduced in the final implementation: when two translated requests for the same Pokemon arrive together, base hydration and translation are each executed only once, and the in-flight promise is shared by both callers.
 
 ```mermaid
-flowchart LR
-    Request[GET /pokemon/translated/:name] --> CacheRead[Read Pokemon cache]
-    CacheRead --> CacheState{Base data present and translatedDescription = not_requested?}
-    CacheState -- No --> OtherPath[Follow another query path]
-    CacheState -- Yes --> Translate[Call TranslationService]
-    Translate --> CacheUpdate[Update only translatedDescription in cache]
-    CacheUpdate --> Response[Return translated response]
+sequenceDiagram
+    participant A as Request A
+    participant B as Request B
+    participant Query as PokemonQueryService
+    participant Cache as PokemonCacheService
+    participant Coordinator as InFlightRequestCoordinator
+    participant PokeApi as PokeApiClient
+    participant Translation as TranslationService
+
+    A->>Query: getTranslatedPokemon("mewtwo")
+    B->>Query: getTranslatedPokemon("mewtwo")
+
+    Query->>Cache: get(cacheKey)
+    Query->>Coordinator: run(baseKey, hydrateBase)
+    Coordinator->>PokeApi: lookupPokemon + fetchPokemonSpecies
+    PokeApi-->>Coordinator: base data
+    Coordinator-->>Query: shared base result
+
+    Query->>Cache: get(cacheKey)
+    Query->>Coordinator: run(translationKey, translate)
+    Coordinator->>Translation: translateDescription(...)
+    Translation-->>Coordinator: translated or fallback result
+    Coordinator-->>Query: shared translation result
+
+    Query-->>A: translated response
+    Query-->>B: translated response
 ```
 
 ### Error Handling And Fallback
