@@ -83,10 +83,10 @@
   production considerations section covering distributed cache, externalized
   configuration, outbound rate-limit persistence, authentication and tiered
   access, and inbound rate limiting.
+- Clarify the role of the final implementation document.
+  `README.md` now provides the primary project orientation, while
+  `docs/final-implementation-decisions.md` is explicitly framed as the
+  decision log that served the POC implementation and captures the final
+  choices and main tradeoffs behind them.
 
 ## Next
-
-1. Align `docs/final-implementation-decisions.md` with the actual codebase.
-   The document is much longer than needed, still contains future-tense sections
-   and planned verifications, and should be reduced to concise statements that
-   match what is truly implemented.
