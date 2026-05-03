@@ -165,8 +165,11 @@ sequenceDiagram
 - If the requested translation is already in cache, the response will be served from cache
 - A `404` returned by `PokéAPI` will be propagated as `404` by our API as well, because in that case the requested data is not available
 - If the requested data is not in cache and cannot be requested from `PokéAPI` because our configured outbound fair-use budget is exhausted, `Rate Limit Control` will raise a `RateLimitExceededError` and our API will respond with `429 Too Many Requests`
-- If `PokéAPI` responds with `429`, `PokeApiClient` will translate that upstream response into a dedicated application exception; if no cached data is available, our API will also respond with `429`, because in that case the upstream request cannot currently be satisfied
-- A `429` from `PokéAPI` will not register a local cooldown in `Rate Limit Control`, because the REST documentation does not define a retry window or cooldown metadata we can reliably mirror in the POC
+- `429` responses from upstream providers are handled differently depending on the metadata available:
+  - For `PokéAPI`, a `429` will be translated into a dedicated application exception; if no cached data is available, our API will also respond with `429`, because in that case the upstream request cannot currently be satisfied
+  - For `PokéAPI`, a `429` will not register a local cooldown in `Rate Limit Control`, because in this POC we do not rely on retry window metadata we can safely mirror
+  - For `FunTranslations`, a `429` will trigger fallback to the standard description with `translationStatus = temporarily_unavailable`
+  - For `FunTranslations`, a local cooldown will be registered only when the upstream response includes a valid `retry_after` value
 - If translation is required, is not in cache, and outbound budget toward `FunTranslations` allows it, we will call the provider, save the result in cache, and respond with `translationStatus = translated`
 - If translation is required but cannot be requested because `Rate Limit Control` raises a `RateLimitExceededError`, because `FunTranslations` responds with `429`, or because of temporary provider unavailability, we will use the standard description and respond with `translationStatus = temporarily_unavailable`
 - Unexpected or temporary provider errors other than `404` and `429` will be treated as temporary service unavailability and mapped to `503 Service Unavailable`
@@ -212,6 +215,7 @@ sequenceDiagram
 #### Component responsibilities
 
 - We will verify that `PokemonQueryService`, as the use-case facade, is the only point orchestrating cache reads, provider calls, and updates to the final description state
+- We will verify that `InFlightRequestCoordinator` remains responsible only for deduplicating equivalent in-flight work, without taking over use-case orchestration or provider-specific logic
 - We will verify that `TranslationService` correctly selects the translation strategy (`Yoda` or `Shakespeare`) from the received context
 - We will verify that `PokemonCacheService` remains the only technical access point to the application cache
 - We will verify that `PokeApiClient` and `FunTranslationsClient` are the only components responsible for outbound HTTP calls to external providers
