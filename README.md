@@ -47,10 +47,6 @@ npm run build
 npm run start:dev
 ```
 
-In this repository, local development currently defaults to port `5001` because
-port `5000` is already occupied in the developer environment. The application
-still reads configuration from `.env`, so `PORT` can be changed when needed.
-
 ### Docker Run
 
 The repository provides a small shell wrapper so Docker remains the only required runtime tool on hosts without `Node.js`.
