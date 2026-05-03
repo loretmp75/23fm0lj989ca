@@ -14,7 +14,7 @@ RUN npm run build
 FROM deps AS test-base
 
 COPY tsconfig.json tsconfig.spec.json ./
-COPY jest.unit.config.js jest.e2e.config.js jest.full.config.js ./
+COPY jest.unit.config.js jest.e2e.config.js jest.full.config.js jest.setup.ts ./
 COPY src ./src
 COPY test-e2e ./test-e2e
 

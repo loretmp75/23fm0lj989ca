@@ -58,7 +58,11 @@ run_container() {
 run_test_command() {
   command="$1"
   build_test_image
-  docker run --rm "$IMAGE_NAME:test-base" sh -lc "$command"
+  docker run \
+    --env-file "$ENV_FILE" \
+    --rm \
+    "$IMAGE_NAME:test-base" \
+    sh -lc "$command"
 }
 
 if [ "$#" -ne 1 ]; then
