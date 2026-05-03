@@ -112,7 +112,7 @@ The current setup uses:
 - `PORT`: HTTP port exposed by the Nest application
 - `NODE_ENV`: runtime environment label
 - ENABLE_TEST_LOGS: Set to false to skip NestJS logs visible during tests
-- 
+
 Use `.env.example` as the template for local configuration.
 
 ## Production Considerations
