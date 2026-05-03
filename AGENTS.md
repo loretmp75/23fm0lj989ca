@@ -37,6 +37,7 @@ This repository is for a job interview coding challenge based on the brief in [d
 ## Development Process
 
 - TDD workflow (RED / GREEN / REFACTOR): [.ai/tdd-workflow.md](.ai/tdd-workflow.md)
+- Infrastructure-only changes may bypass the TDD cycle when they do not introduce or alter application behavior. This exception applies to containerization, local tooling, CI wiring, and developer documentation that exists only to support execution environments.
 - Coding conventions (OpenAPI, comments, logging): [.ai/coding-conventions.md](.ai/coding-conventions.md)
 
 ## Updating this agreement
