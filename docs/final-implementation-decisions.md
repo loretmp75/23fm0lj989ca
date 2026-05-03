@@ -2,6 +2,8 @@
 
 This document collects the implementation decisions currently adopted in the project.
 
+This document served as the decision log throughout the implementation of the POC and captures the final choices that were adopted, together with the main tradeoffs behind them.
+
 For this challenge, I consciously chose to simplify the architecture and treat the solution as a proof of concept aimed at satisfying the brief well within a constrained scope. Additional ideas that emerged during design are not considered mandatory parts of the final implementation, and remain documented only as possible improvements, extensions, or evolutions toward a more production-oriented context.
 
 The goal is to clearly distinguish between:
