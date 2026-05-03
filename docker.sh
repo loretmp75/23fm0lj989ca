@@ -13,12 +13,12 @@ usage() {
 Usage: ./docker.sh <command>
 
 Commands:
-  build         ßBuild the runtime image
+  build         Build the runtime image
   run           Run the application container
   test          Run the full test suite in Docker
   test-unit     Run unit tests in Docker
   test-e2e      Run end-to-end tests in Docker
-  coverage Run the full test suite in Docker with Coverage
+  coverage      Run the full test suite in Docker with coverage
 EOF
 }
 
