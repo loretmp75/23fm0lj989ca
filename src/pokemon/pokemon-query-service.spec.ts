@@ -14,6 +14,7 @@ import {
 import { PokeApiPokemonNotFoundError } from './poke-api-pokemon-not-found.error';
 import { PokeApiRateLimitedError } from './poke-api-rate-limited.error';
 import { PokeApiUnavailableError } from './poke-api-unavailable.error';
+import { InFlightRequestCoordinator } from './in-flight-request-coordinator';
 import { PokemonQueryService } from './pokemon-query-service';
 import {
   TranslationResult,
@@ -31,6 +32,9 @@ describe('PokemonQueryService', () => {
     translateDescription: jest.MockedFunction<
       TranslationService['translateDescription']
     >;
+  };
+  let inFlightRequestCoordinator: {
+    run: jest.MockedFunction<InFlightRequestCoordinator['run']>;
   };
   let service: PokemonQueryService;
 
@@ -50,10 +54,17 @@ describe('PokemonQueryService', () => {
         jest.fn<TranslationService['translateDescription']>(),
     };
 
+    inFlightRequestCoordinator = {
+      run: jest
+        .fn<InFlightRequestCoordinator['run']>()
+        .mockImplementation(async ({ operation }) => operation()),
+    };
+
     service = new PokemonQueryService(
       pokemonCache,
       pokeApiClient as unknown as PokeApiClient,
       translationService as unknown as TranslationService,
+      inFlightRequestCoordinator as unknown as InFlightRequestCoordinator,
     );
   });
 
@@ -76,6 +87,7 @@ describe('PokemonQueryService', () => {
         isLegendary: true,
       });
 
+      expect(inFlightRequestCoordinator.run).not.toHaveBeenCalled();
       expect(pokeApiClient.lookupPokemon).not.toHaveBeenCalled();
       expect(pokeApiClient.fetchPokemonSpecies).not.toHaveBeenCalled();
     });
@@ -92,6 +104,10 @@ describe('PokemonQueryService', () => {
         isLegendary: true,
       });
 
+      expect(inFlightRequestCoordinator.run).toHaveBeenCalledWith({
+        key: 'pokemon:mewtwo:base',
+        operation: expect.any(Function),
+      });
       expect(pokeApiClient.lookupPokemon).toHaveBeenCalledWith({ name: 'mewtwo' });
       expect(pokemonCache.set).toHaveBeenNthCalledWith(
         1,
@@ -143,10 +159,94 @@ describe('PokemonQueryService', () => {
         isLegendary: true,
       });
 
+      expect(inFlightRequestCoordinator.run).toHaveBeenCalledWith({
+        key: 'pokemon:mewtwo:base',
+        operation: expect.any(Function),
+      });
       expect(pokeApiClient.lookupPokemon).not.toHaveBeenCalled();
       expect(pokeApiClient.fetchPokemonSpecies).toHaveBeenCalledWith({
         speciesUrl: 'https://pokeapi.co/api/v2/pokemon-species/150/',
       });
+      expect(pokemonCache.set).toHaveBeenCalledWith(
+        'pokemon:mewtwo',
+        {
+          name: 'mewtwo',
+          speciesUrl: 'https://pokeapi.co/api/v2/pokemon-species/150/',
+          habitat: 'rare',
+          isLegendary: true,
+          originalDescription: 'Original description',
+          translatedDescription: {
+            status: PokemonTranslationCacheState.NotRequested,
+            text: null,
+          },
+        },
+      );
+    });
+
+    it('deduplicates concurrent species hydration when the cache already contains only a partial base entry', async () => {
+      const inFlightOperations = new Map<string, Promise<unknown>>();
+      const speciesDeferred = createDeferred<PokeApiPokemonSpeciesResult>();
+
+      inFlightRequestCoordinator.run.mockImplementation(
+        async ({ key, operation }) => {
+          const existingOperation = inFlightOperations.get(key);
+
+          if (existingOperation) {
+            return existingOperation;
+          }
+
+          const startedOperation = operation().finally(() => {
+            inFlightOperations.delete(key);
+          });
+
+          inFlightOperations.set(key, startedOperation);
+
+          return startedOperation;
+        },
+      );
+
+      pokemonCache.get.mockResolvedValue(
+        createPokemonCacheEntry({
+          habitat: null,
+          isLegendary: null,
+          originalDescription: null,
+          translatedDescription: null,
+        }),
+      );
+      pokeApiClient.fetchPokemonSpecies.mockImplementation(
+        async () => speciesDeferred.promise,
+      );
+
+      const firstRequest = service.getPokemon('mewtwo');
+      const secondRequest = service.getPokemon('mewtwo');
+
+      speciesDeferred.resolve(createSpeciesResult());
+
+      await expect(firstRequest).resolves.toEqual({
+        name: 'mewtwo',
+        description: 'Original description',
+        habitat: 'rare',
+        isLegendary: true,
+      });
+      await expect(secondRequest).resolves.toEqual({
+        name: 'mewtwo',
+        description: 'Original description',
+        habitat: 'rare',
+        isLegendary: true,
+      });
+
+      expect(inFlightRequestCoordinator.run).toHaveBeenCalledTimes(2);
+      expect(inFlightRequestCoordinator.run).toHaveBeenNthCalledWith(1, {
+        key: 'pokemon:mewtwo:base',
+        operation: expect.any(Function),
+      });
+      expect(inFlightRequestCoordinator.run).toHaveBeenNthCalledWith(2, {
+        key: 'pokemon:mewtwo:base',
+        operation: expect.any(Function),
+      });
+      expect(pokeApiClient.lookupPokemon).not.toHaveBeenCalled();
+      expect(pokeApiClient.fetchPokemonSpecies).toHaveBeenCalledTimes(1);
+      expect(pokemonCache.set).toHaveBeenCalledTimes(1);
       expect(pokemonCache.set).toHaveBeenCalledWith(
         'pokemon:mewtwo',
         {
@@ -341,6 +441,7 @@ describe('PokemonQueryService', () => {
         translationStatus: TranslationStatus.Translated,
       });
 
+      expect(inFlightRequestCoordinator.run).not.toHaveBeenCalled();
       expect(translationService.translateDescription).not.toHaveBeenCalled();
       expect(pokeApiClient.lookupPokemon).not.toHaveBeenCalled();
       expect(pokeApiClient.fetchPokemonSpecies).not.toHaveBeenCalled();
@@ -426,6 +527,10 @@ describe('PokemonQueryService', () => {
         translationStatus: TranslationStatus.Translated,
       });
 
+      expect(inFlightRequestCoordinator.run).toHaveBeenCalledWith({
+        key: 'pokemon:mewtwo:translation',
+        operation: expect.any(Function),
+      });
       expect(translationService.translateDescription).toHaveBeenCalledWith({
         description: 'Original description',
         habitat: 'rare',
@@ -557,6 +662,10 @@ describe('PokemonQueryService', () => {
       await service.getTranslatedPokemon('mewtwo');
 
       expect(getPokemonSpy).toHaveBeenCalledWith('mewtwo');
+      expect(inFlightRequestCoordinator.run).toHaveBeenCalledWith({
+        key: 'pokemon:mewtwo:translation',
+        operation: expect.any(Function),
+      });
       expect(pokeApiClient.lookupPokemon).not.toHaveBeenCalled();
       expect(pokeApiClient.fetchPokemonSpecies).not.toHaveBeenCalled();
     });
@@ -588,6 +697,40 @@ describe('PokemonQueryService', () => {
 
       expect(getPokemonSpy).toHaveBeenCalledWith('mewtwo');
       expect(translationService.translateDescription).not.toHaveBeenCalled();
+    });
+
+    it('uses a distinct translation coordination key after base hydration on translated cache miss', async () => {
+      const getPokemonSpy = jest
+        .spyOn(service, 'getPokemon')
+        .mockResolvedValue({
+          name: 'mewtwo',
+          description: 'Original description',
+          habitat: 'rare',
+          isLegendary: true,
+        });
+
+      pokemonCache.get
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(
+          createPokemonCacheEntry({
+            originalDescription: 'Original description',
+            translatedDescription: {
+              status: PokemonTranslationCacheState.NotRequested,
+              text: null,
+            },
+          }),
+        );
+      translationService.translateDescription.mockResolvedValue(
+        createTranslationResult(),
+      );
+
+      await service.getTranslatedPokemon('mewtwo');
+
+      expect(getPokemonSpy).toHaveBeenCalledWith('mewtwo');
+      expect(inFlightRequestCoordinator.run).toHaveBeenNthCalledWith(1, {
+        key: 'pokemon:mewtwo:translation',
+        operation: expect.any(Function),
+      });
     });
   });
 });
@@ -637,5 +780,21 @@ function createPokemonCacheEntry(
       text: null,
     },
     ...overrides,
+  };
+}
+
+function createDeferred<T>() {
+  let resolve!: (value: T | PromiseLike<T>) => void;
+  let reject!: (reason?: unknown) => void;
+
+  const promise = new Promise<T>((promiseResolve, promiseReject) => {
+    resolve = promiseResolve;
+    reject = promiseReject;
+  });
+
+  return {
+    promise,
+    resolve,
+    reject,
   };
 }

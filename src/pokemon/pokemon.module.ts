@@ -10,6 +10,7 @@ import { RateLimitedProvider } from '../rate-limit/rate-limited-provider';
 import { SimpleRateLimitControl } from '../rate-limit/simple-rate-limit-control';
 import { FunTranslationsClient } from '../translation/fun-translations-client';
 import { TranslationService } from '../translation/translation-service';
+import { InFlightRequestCoordinator } from './in-flight-request-coordinator';
 import { PokeApiClient } from './poke-api-client';
 import { PokemonController } from './pokemon.controller';
 import { PokemonQueryService } from './pokemon-query-service';
@@ -62,17 +63,28 @@ const RATE_LIMIT_CONTROL = 'RATE_LIMIT_CONTROL';
         new TranslationService(funTranslationsClient),
     },
     {
+      provide: InFlightRequestCoordinator,
+      useFactory: () => new InFlightRequestCoordinator(),
+    },
+    {
       provide: PokemonQueryService,
-      inject: [POKEMON_CACHE, PokeApiClient, TranslationService],
+      inject: [
+        POKEMON_CACHE,
+        PokeApiClient,
+        TranslationService,
+        InFlightRequestCoordinator,
+      ],
       useFactory: (
         pokemonCache: PokemonCache,
         pokeApiClient: PokeApiClient,
         translationService: TranslationService,
+        inFlightRequestCoordinator: InFlightRequestCoordinator,
       ) =>
         new PokemonQueryService(
           pokemonCache,
           pokeApiClient,
           translationService,
+          inFlightRequestCoordinator,
         ),
     },
   ],
