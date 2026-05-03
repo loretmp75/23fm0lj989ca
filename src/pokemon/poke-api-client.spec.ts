@@ -251,6 +251,36 @@ describe('PokeApiClient', () => {
       });
     });
 
+    it('returns null description when english flavor text normalizes to an empty string', async () => {
+      fetchMock.mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          habitat: {
+            name: 'rare',
+          },
+          is_legendary: true,
+          flavor_text_entries: [
+            {
+              flavor_text: '\n \f \r  ',
+              language: {
+                name: 'en',
+              },
+            },
+          ],
+        }),
+      } as Response);
+
+      await expect(
+        client.fetchPokemonSpecies({
+          speciesUrl: 'https://pokeapi.co/api/v2/pokemon-species/150/',
+        }),
+      ).resolves.toEqual({
+        description: null,
+        habitat: 'rare',
+        isLegendary: true,
+      });
+    });
+
     it('returns null habitat when the species payload omits habitat', async () => {
       fetchMock.mockResolvedValueOnce({
         ok: true,

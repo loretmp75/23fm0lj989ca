@@ -2,6 +2,8 @@
 
 This document collects the implementation decisions currently adopted in the project.
 
+This document served as the decision log throughout the implementation of the POC and captures the final choices that were adopted, together with the main tradeoffs behind them.
+
 For this challenge, I consciously chose to simplify the architecture and treat the solution as a proof of concept aimed at satisfying the brief well within a constrained scope. Additional ideas that emerged during design are not considered mandatory parts of the final implementation, and remain documented only as possible improvements, extensions, or evolutions toward a more production-oriented context.
 
 The goal is to clearly distinguish between:
@@ -108,15 +110,16 @@ type TranslationContext = {
 - To limit impact on the Pokemon data provider, an in-memory outbound control will prevent exceeding the configured limit of `60` requests per minute toward `PokéAPI`
 - Fine tuning of outbound limits is outside the scope of the challenge; the chosen thresholds are meant to make our POC interpretation of sustainable provider usage explicit, not to claim them as provider-certified limits
 
-The following diagram summarizes the main component responsibilities and interactions.
+The following diagram summarizes the main component responsibilities and the main outbound dependencies involved in the request flow.
 
 ```mermaid
 flowchart LR
     Controller[PokemonController] --> Query[PokemonQueryService]
     Query --> Cache[PokemonCacheService]
+    Query --> Coordinator[InFlightRequestCoordinator]
     Query --> Strategy[TranslationService]
     Query --> PokemonLookup[PokeApiClient lookupPokemon]
-    Query --> SpeciesLookup[PokeApiClient fetchSpeciesDetails]
+    Query --> SpeciesLookup[PokeApiClient fetchPokemonSpecies]
     Strategy --> TranslationApi[FunTranslationsClient]
     PokemonLookup --> RateLimit[Rate Limit Control]
     SpeciesLookup --> RateLimit
@@ -126,16 +129,35 @@ flowchart LR
     TranslationApi --> FunTranslations[FunTranslations]
 ```
 
-The following representative flow highlights one incremental-cache path for the translated endpoint: base Pokemon data is already cached, while the translated description is not yet available.
+The following sequence highlights the concurrency-specific behavior introduced in the final implementation: when two translated requests for the same Pokemon arrive together, base hydration and translation are each executed only once, and the in-flight promise is shared by both callers.
 
 ```mermaid
-flowchart LR
-    Request[GET /pokemon/translated/:name] --> CacheRead[Read Pokemon cache]
-    CacheRead --> CacheState{Base data present and translatedDescription = not_requested?}
-    CacheState -- No --> OtherPath[Follow another query path]
-    CacheState -- Yes --> Translate[Call TranslationService]
-    Translate --> CacheUpdate[Update only translatedDescription in cache]
-    CacheUpdate --> Response[Return translated response]
+sequenceDiagram
+    participant A as Request A
+    participant B as Request B
+    participant Query as PokemonQueryService
+    participant Cache as PokemonCacheService
+    participant Coordinator as InFlightRequestCoordinator
+    participant PokeApi as PokeApiClient
+    participant Translation as TranslationService
+
+    A->>Query: getTranslatedPokemon("mewtwo")
+    B->>Query: getTranslatedPokemon("mewtwo")
+
+    Query->>Cache: get(cacheKey)
+    Query->>Coordinator: run(baseKey, hydrateBase)
+    Coordinator->>PokeApi: lookupPokemon + fetchPokemonSpecies
+    PokeApi-->>Coordinator: base data
+    Coordinator-->>Query: shared base result
+
+    Query->>Cache: get(cacheKey)
+    Query->>Coordinator: run(translationKey, translate)
+    Coordinator->>Translation: translateDescription(...)
+    Translation-->>Coordinator: translated or fallback result
+    Coordinator-->>Query: shared translation result
+
+    Query-->>A: translated response
+    Query-->>B: translated response
 ```
 
 ### Error Handling And Fallback
@@ -145,8 +167,11 @@ flowchart LR
 - If the requested translation is already in cache, the response will be served from cache
 - A `404` returned by `PokéAPI` will be propagated as `404` by our API as well, because in that case the requested data is not available
 - If the requested data is not in cache and cannot be requested from `PokéAPI` because our configured outbound fair-use budget is exhausted, `Rate Limit Control` will raise a `RateLimitExceededError` and our API will respond with `429 Too Many Requests`
-- If `PokéAPI` responds with `429`, `PokeApiClient` will translate that upstream response into a dedicated application exception; if no cached data is available, our API will also respond with `429`, because in that case the upstream request cannot currently be satisfied
-- A `429` from `PokéAPI` will not register a local cooldown in `Rate Limit Control`, because the REST documentation does not define a retry window or cooldown metadata we can reliably mirror in the POC
+- `429` responses from upstream providers are handled differently depending on the metadata available:
+  - For `PokéAPI`, a `429` will be translated into a dedicated application exception; if no cached data is available, our API will also respond with `429`, because in that case the upstream request cannot currently be satisfied
+  - For `PokéAPI`, a `429` will not register a local cooldown in `Rate Limit Control`, because in this POC we do not rely on retry window metadata we can safely mirror
+  - For `FunTranslations`, a `429` will trigger fallback to the standard description with `translationStatus = temporarily_unavailable`
+  - For `FunTranslations`, a local cooldown will be registered only when the upstream response includes a valid `retry_after` value
 - If translation is required, is not in cache, and outbound budget toward `FunTranslations` allows it, we will call the provider, save the result in cache, and respond with `translationStatus = translated`
 - If translation is required but cannot be requested because `Rate Limit Control` raises a `RateLimitExceededError`, because `FunTranslations` responds with `429`, or because of temporary provider unavailability, we will use the standard description and respond with `translationStatus = temporarily_unavailable`
 - Unexpected or temporary provider errors other than `404` and `429` will be treated as temporary service unavailability and mapped to `503 Service Unavailable`
@@ -192,6 +217,7 @@ flowchart LR
 #### Component responsibilities
 
 - We will verify that `PokemonQueryService`, as the use-case facade, is the only point orchestrating cache reads, provider calls, and updates to the final description state
+- We will verify that `InFlightRequestCoordinator` remains responsible only for deduplicating equivalent in-flight work, without taking over use-case orchestration or provider-specific logic
 - We will verify that `TranslationService` correctly selects the translation strategy (`Yoda` or `Shakespeare`) from the received context
 - We will verify that `PokemonCacheService` remains the only technical access point to the application cache
 - We will verify that `PokeApiClient` and `FunTranslationsClient` are the only components responsible for outbound HTTP calls to external providers

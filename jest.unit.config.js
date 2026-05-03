@@ -7,4 +7,5 @@ module.exports = {
   transform: {
     '^.+\\.(t|j)s$': ['ts-jest', { tsconfig: 'tsconfig.spec.json' }],
   },
+  setupFilesAfterEnv: ['<rootDir>/jest.setup.ts'],
 };

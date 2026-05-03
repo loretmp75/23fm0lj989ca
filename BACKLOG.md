@@ -77,15 +77,16 @@
   confirming that local outbound protection can reject requests before
   generating avoidable upstream traffic. The run setup, conditions, and results
   are documented in the standalone load-test workspace.
+- Finalize delivery documentation.
+  `README.md` received a delivery-oriented pass: runtime setup for both local
+  and Docker execution, environment variable reference, and a dedicated
+  production considerations section covering distributed cache, externalized
+  configuration, outbound rate-limit persistence, authentication and tiered
+  access, and inbound rate limiting.
+- Clarify the role of the final implementation document.
+  `README.md` now provides the primary project orientation, while
+  `docs/final-implementation-decisions.md` is explicitly framed as the
+  decision log that served the POC implementation and captures the final
+  choices and main tradeoffs behind them.
 
 ## Next
-
-1. Finalize delivery documentation.
-   `README.md` now reflects that the POC is implemented, but it still needs a
-   more complete delivery-oriented pass: explicit endpoint summary, test
-   commands, and final production tradeoffs presented with enough precision.
-
-2. Align `docs/final-implementation-decisions.md` with the actual codebase.
-   The document is much longer than needed, still contains future-tense sections
-   and planned verifications, and should be reduced to concise statements that
-   match what is truly implemented.
